@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   phone TEXT,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('owner','guest')),
+  role TEXT NOT NULL,
   owner_id INTEGER REFERENCES users(id),
   created_at TEXT DEFAULT ${NOW}
 );
@@ -153,7 +153,7 @@ CREATE INDEX IF NOT EXISTS invoices_tenancy ON invoices (tenancy_id);
 CREATE TABLE IF NOT EXISTS invoice_items (
   id SERIAL PRIMARY KEY,
   invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('rent','electricity','late_fee','other')),
+  kind TEXT NOT NULL,
   description TEXT NOT NULL,
   amount INTEGER NOT NULL
 );
@@ -260,11 +260,114 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, id DESC);
 `;
 
+// Additive changes, safe to run on every start (existing databases are upgraded in place)
+const MIGRATIONS = `
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','guest','staff'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS brand_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS brand_color TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS logo BYTEA;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS logo_mime TEXT;
+ALTER TABLE invoice_items DROP CONSTRAINT IF EXISTS invoice_items_kind_check;
+ALTER TABLE invoice_items ADD CONSTRAINT invoice_items_kind_check CHECK (kind IN ('rent','electricity','late_fee','food','advance','other'));
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS slug TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS properties_slug ON properties (slug) WHERE slug IS NOT NULL;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS listed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS amenities TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS contact_phone TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS gender TEXT;
+ALTER TABLE tenancies ADD COLUMN IF NOT EXISTS agreement_end TEXT;
+ALTER TABLE tenancies ADD COLUMN IF NOT EXISTS food_charge INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tenancies ADD COLUMN IF NOT EXISTS signature BYTEA;
+ALTER TABLE complaints ADD COLUMN IF NOT EXISTS rating INTEGER;
+ALTER TABLE complaints ADD COLUMN IF NOT EXISTS rating_comment TEXT;
+ALTER TABLE complaints ADD COLUMN IF NOT EXISTS resolved_at TEXT;
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
+CREATE TABLE IF NOT EXISTS property_photos (
+  id SERIAL PRIMARY KEY,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  content BYTEA NOT NULL,
+  created_at TEXT DEFAULT ${NOW}
+);
+CREATE TABLE IF NOT EXISTS leads (
+  id SERIAL PRIMARY KEY,
+  owner_id INTEGER NOT NULL REFERENCES users(id),
+  property_id INTEGER REFERENCES properties(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT,
+  source TEXT NOT NULL DEFAULT 'walk-in',
+  room_pref TEXT,
+  budget INTEGER,
+  move_in_date TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','contacted','visit','booked','lost')),
+  visit_on TEXT,
+  guest_id INTEGER REFERENCES users(id),
+  created_at TEXT DEFAULT ${NOW},
+  updated_at TEXT DEFAULT ${NOW}
+);
+CREATE INDEX IF NOT EXISTS leads_owner ON leads (owner_id, status);
+CREATE TABLE IF NOT EXISTS tasks (
+  id SERIAL PRIMARY KEY,
+  owner_id INTEGER NOT NULL REFERENCES users(id),
+  property_id INTEGER REFERENCES properties(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  details TEXT,
+  staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+  complaint_id INTEGER REFERENCES complaints(id) ON DELETE SET NULL,
+  due_date TEXT,
+  repeat_days INTEGER,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_progress','done')),
+  created_at TEXT DEFAULT ${NOW},
+  done_at TEXT
+);
+CREATE INDEX IF NOT EXISTS tasks_owner ON tasks (owner_id, status);
+CREATE TABLE IF NOT EXISTS outpasses (
+  id SERIAL PRIMARY KEY,
+  guest_id INTEGER NOT NULL REFERENCES users(id),
+  property_id INTEGER NOT NULL REFERENCES properties(id),
+  kind TEXT NOT NULL CHECK (kind IN ('outpass','leave')),
+  from_date TEXT NOT NULL,
+  to_date TEXT NOT NULL,
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+  owner_note TEXT,
+  created_at TEXT DEFAULT ${NOW},
+  decided_at TEXT
+);
+CREATE TABLE IF NOT EXISTS attendance (
+  guest_id INTEGER NOT NULL REFERENCES users(id),
+  date TEXT NOT NULL,
+  property_id INTEGER NOT NULL REFERENCES properties(id),
+  status TEXT NOT NULL CHECK (status IN ('present','absent','leave')),
+  marked_at TEXT DEFAULT ${NOW},
+  PRIMARY KEY (guest_id, date)
+);
+CREATE TABLE IF NOT EXISTS feedback (
+  id SERIAL PRIMARY KEY,
+  guest_id INTEGER NOT NULL REFERENCES users(id),
+  property_id INTEGER NOT NULL REFERENCES properties(id),
+  month TEXT NOT NULL,
+  overall INTEGER NOT NULL CHECK (overall BETWEEN 1 AND 5),
+  food INTEGER CHECK (food BETWEEN 1 AND 5),
+  cleanliness INTEGER CHECK (cleanliness BETWEEN 1 AND 5),
+  staff INTEGER CHECK (staff BETWEEN 1 AND 5),
+  wifi INTEGER CHECK (wifi BETWEEN 1 AND 5),
+  comment TEXT,
+  created_at TEXT DEFAULT ${NOW},
+  UNIQUE (guest_id, month)
+)
+`;
+
 async function init() {
   const e = await connect();
   await e.query(`SELECT pg_advisory_lock(7428301)`, []).catch(() => {}); // only one instance migrates at a time
   try {
-    for (const stmt of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await e.query(stmt, []);
+    for (const stmt of (SCHEMA + ';' + MIGRATIONS).split(';').map(s => s.trim()).filter(Boolean)) await e.query(stmt, []);
   } finally { await e.query(`SELECT pg_advisory_unlock(7428301)`, []).catch(() => {}); }
 }
 
@@ -273,9 +376,10 @@ function hashPassword(pw) {
   return salt + ':' + crypto.scryptSync(pw, salt, 64).toString('hex');
 }
 function verifyPassword(pw, stored) {
-  const [salt, hash] = stored.split(':');
-  const test = crypto.scryptSync(pw, salt, 64);
-  return crypto.timingSafeEqual(test, Buffer.from(hash, 'hex'));
+  const [salt, hash] = String(stored).split(':');
+  const expected = Buffer.from(hash || '', 'hex');
+  if (expected.length !== 64) return false;            // disabled / malformed password
+  return crypto.timingSafeEqual(crypto.scryptSync(pw, salt, 64), expected);
 }
 
 module.exports = { db, init, NOW, hashPassword, verifyPassword };

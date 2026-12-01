@@ -34,7 +34,14 @@ r.post('/logout', auth(), async (req, res) => {
   res.json({ ok: true });
 });
 
-r.get('/me', auth(), async (req, res) => res.json(req.user));
+r.get('/me', auth(), async (req, res) => {
+  const { permissions, ...user } = req.user;
+  // whose brand to show: the owner themself, the team member's owner, or the guest's current PG owner
+  const brandOwner = user.role === 'owner' ? user.id : user.role === 'staff' ? user.owner_id
+    : (await one(`SELECT p.owner_id FROM tenancies t JOIN rooms r ON r.id=t.room_id JOIN properties p ON p.id=r.property_id WHERE t.guest_id=? ORDER BY t.status, t.id DESC LIMIT 1`, user.id))?.owner_id;
+  const brand = brandOwner ? await one('SELECT id owner_id, brand_name, brand_color, (logo IS NOT NULL) has_logo FROM users WHERE id=?', brandOwner) : null;
+  res.json({ ...user, perms: req.perms || [], brand });
+});
 
 r.put('/me', auth(), async (req, res) => {
   const { name, phone } = req.body || {};
@@ -71,21 +78,30 @@ r.post('/notifications/read', auth(), async (req, res) => {
 });
 
 // ---------- rental agreement (owner of the property, or the guest themself) ----------
+r.get('/agreement/:tenancyId/signature', auth(), async (req, res) => {
+  const t = await one('SELECT t.guest_id, t.signature, p.owner_id FROM tenancies t JOIN rooms r ON r.id=t.room_id JOIN properties p ON p.id=r.property_id WHERE t.id=?', id(req.params.tenancyId));
+  const mayView = req.user.role === 'guest' ? t?.guest_id === req.user.id : t?.owner_id === req.ownerId && req.can('guests');
+  if (!t?.signature || !mayView) return res.status(404).end();
+  res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, no-store');
+  res.end(Buffer.from(t.signature));
+});
 r.get('/agreement/:tenancyId', auth(), async (req, res) => {
   const t = await one(`SELECT t.*, r.room_no, r.room_type, p.name property_name, p.address, p.city, p.house_rules, p.notice_period_days,
       p.due_day, p.late_fee_type, p.late_fee_amount, p.grace_days, p.electricity_rate, p.owner_id,
       g.name guest_name, g.email guest_email, g.phone guest_phone, o.name owner_name, o.phone owner_phone
     FROM tenancies t JOIN rooms r ON r.id=t.room_id JOIN properties p ON p.id=r.property_id JOIN users g ON g.id=t.guest_id JOIN users o ON o.id=p.owner_id
     WHERE t.id=?`, id(req.params.tenancyId));
-  if (!t || (req.user.role === 'owner' ? t.owner_id !== req.user.id : t.guest_id !== req.user.id)) return fail(res, 404, 'Not found');
-  res.json(t);
+  const mayView = req.user.role === 'guest' ? t?.guest_id === req.user.id : t?.owner_id === req.ownerId && req.can('guests');
+  if (!t || !mayView) return fail(res, 404, 'Not found');
+  const { signature, ...rest } = t;
+  res.json({ ...rest, has_signature: !!signature });
 });
 
 // ---------- documents: stream a file to its guest or that guest's owner ----------
 r.get('/documents/:id/file', auth(), async (req, res) => {
   const d = await one('SELECT * FROM documents WHERE id=?', id(req.params.id));
   if (!d) return fail(res, 404, 'Not found');
-  const allowed = req.user.role === 'guest' ? d.guest_id === req.user.id : !!await ownedGuest(req.user.id, d.guest_id);
+  const allowed = req.user.role === 'guest' ? d.guest_id === req.user.id : req.can('documents') && !!(await ownedGuest(req.ownerId, d.guest_id));
   if (!allowed) return fail(res, 404, 'Not found');
   res.setHeader('Content-Type', d.mime);
   res.setHeader('Content-Disposition', `inline; filename="${d.original_name.replace(/[^\w.\- ]/g, '_')}"`);

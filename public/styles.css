@@ -189,3 +189,47 @@ body.print { background: #fff; color: #111; max-width: 720px; margin: 2rem auto;
 #toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: .6rem 1rem; border-radius: 8px;
   opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; }
+
+/* ---------- v3: brand, listing, signature, tasks, gate, team ---------- */
+.brand .logo, .lhead .logo { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; vertical-align: middle; margin-right: .25rem; }
+.logo-prev { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+.sigpad { width: 100%; max-width: 420px; height: 150px; border: 1px dashed var(--muted); border-radius: 8px; background: #fff; touch-action: none; display: block; margin-bottom: .4rem; }
+.sigimg { display: block; max-width: 220px; max-height: 90px; background: #fff; border-bottom: 1px solid #999; margin-bottom: .4rem; }
+.stars { color: #e0a100; letter-spacing: 1px; white-space: nowrap; }
+.star-input { display: inline-flex; flex-direction: row-reverse; gap: .1rem; }
+.star-input input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+.star-input label { font-size: 1.9rem; line-height: 1; color: var(--border); cursor: pointer; margin: 0; font-weight: 400; }
+.star-input input:checked ~ label, .star-input label:hover, .star-input label:hover ~ label { color: #e0a100; }
+.star-input input:focus-visible + label { outline: 2px solid var(--primary); border-radius: 4px; }
+.tabs-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.pill { display: inline-flex; margin: 0; font-weight: 400; }
+.pill input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+.pill span { padding: .3rem .7rem; border: 1px solid var(--border); border-radius: 999px; font-size: .85rem; cursor: pointer; }
+.pill input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.pill input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .75rem; }
+.perm-grid .check { margin: .3rem 0; font-size: .9rem; }
+@media (max-width: 520px) { .perm-grid { grid-template-columns: 1fr; } }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; }
+.photo-grid > div { display: grid; gap: .3rem; }
+.photo-grid img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: var(--bg); }
+.task .right { display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; }
+details summary { cursor: pointer; font-weight: 600; margin: .75rem 0 .5rem; }
+
+/* public listing page */
+.listing { max-width: 1100px; margin: 0 auto; padding: 0 1rem 2rem; }
+.lhead { display: flex; align-items: center; gap: .4rem; padding: 1rem 0; font-size: 1.1rem; }
+.gallery { display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: var(--radius); margin-bottom: 1rem; }
+.gallery img { height: 280px; max-width: 90vw; object-fit: cover; border-radius: var(--radius); scroll-snap-align: start; flex: none; background: var(--surface); }
+@media (max-width: 600px) { .gallery img { height: 210px; } }
+.lbody { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.5rem; align-items: start; }
+@media (max-width: 860px) { .lbody { grid-template-columns: minmax(0, 1fr); } }
+.lmain h1 { font-size: 1.7rem; }
+.lmain h2 { margin-top: 1.25rem; }
+.enquiry { position: sticky; top: 1rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip { background: var(--info-bg); color: var(--text); border-radius: 999px; padding: .2rem .7rem; font-size: .88rem; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; }
+.lfoot { text-align: center; margin-top: 2rem; }
+#roll .li { flex-wrap: wrap; }
+#roll .li > .row { flex-wrap: nowrap; gap: .3rem; }

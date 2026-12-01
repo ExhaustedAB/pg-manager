@@ -245,3 +245,163 @@ test('health check responds and unknown ids are rejected cleanly', async () => {
   assert.equal((await call('GET', '/owner/properties/abc/rooms', o)).status, 404);
   assert.equal((await call('GET', '/agreement/1%20OR%201=1', o)).status, 404);
 });
+
+// ======================= v3 features =======================
+const png = () => fs.readFileSync(path.join(__dirname, '..', 'public', 'icons', 'icon-192.png'));
+
+test('public listing: hidden until listed, shows vacancy, enquiry becomes a lead (spam trap works)', async () => {
+  const o = await login('owner@demo.com', 'owner123');
+  assert.equal((await call('GET', '/public/listing/sunrise-pg')).status, 200);          // demo property is published
+  assert.equal((await call('PUT', '/owner/properties/1', o, { listed: false })).status, 200);
+  assert.equal((await call('GET', '/public/listing/sunrise-pg')).status, 404);          // unpublished → hidden
+  const websiteBefore = (await call('GET', '/owner/leads', o)).body.items.filter(x => x.source === 'website').length;
+  const pr = await call('PUT', '/owner/properties/1', o, { listed: true, slug: 'Sunrise PG!', description: 'Near metro', amenities: 'WiFi, AC, Meals' });
+  assert.equal(pr.status, 200);
+  assert.equal((await call('POST', '/owner/properties/1/photos', o, { data: png().toString('base64') })).status, 200);
+  const l = await call('GET', '/public/listing/sunrise-pg');
+  assert.equal(l.status, 200);
+  assert.ok(l.body.rooms.some(r => r.vacant_beds > 0));
+  assert.equal(l.body.photos.length, 1);
+  assert.equal(l.body.owner_name, 'Demo Owner');
+  assert.ok(!('house_rules' in l.body) || typeof l.body.house_rules === 'string');
+  const ph = await fetch(`${base}/public/photos/${l.body.photos[0]}`);
+  assert.equal(ph.headers.get('content-type'), 'image/png');
+  assert.equal((await call('POST', '/public/listing/sunrise-pg/enquiry', null, { name: 'X', phone: '12' })).status, 400);
+  await call('POST', '/public/listing/sunrise-pg/enquiry', null, { name: 'Bot', phone: '9999999999', website: 'spam.example' });
+  assert.equal((await call('POST', '/public/listing/sunrise-pg/enquiry', null, { name: 'Neha Kapoor', phone: '98111 22233', room_pref: '2-sharing AC', move_in_date: addDays(today(), 10) })).status, 200);
+  const leads = (await call('GET', '/owner/leads', o)).body.items;
+  assert.equal(leads.filter(x => x.source === 'website').length, websiteBefore + 1);   // spam-trap submission was dropped
+  assert.equal(leads[0].name, 'Neha Kapoor');
+  // another owner cannot take the slug
+  const o2 = await login('other@x.com', 'secret1');
+  const clash = await call('POST', '/owner/properties', o2, { name: 'Copy', listed: true, slug: 'sunrise-pg' });
+  assert.equal(clash.status, 400);
+});
+
+test('booking a lead: advance recorded as paid and deducted from first rent; food charge billed; lead marked booked', async () => {
+  const o = await login('owner@demo.com', 'owner123');
+  const lead = (await call('GET', '/owner/leads', o)).body.items.find(x => x.name === 'Neha Kapoor');
+  const room = (await call('GET', '/owner/properties/1/rooms', o)).body.find(r => r.occupants.length < r.capacity);
+  const r = await call('POST', '/owner/guests', o, { name: 'Neha Kapoor', email: 'neha@x.com', phone: '9811122233', room_id: room.id, start_date: today(),
+    rent: 9000, deposit: 18000, food_charge: 2500, agreement_months: 11, advance: 3000, advance_method: 'UPI', advance_ref: 'UTR42', lead_id: lead.id });
+  assert.equal(r.status, 200);
+  const invs = await q('SELECT * FROM invoices WHERE tenancy_id=? ORDER BY id', r.body.tenancy_id);
+  const rentInv = invs.find(i => i.is_rent === 1), adv = invs.find(i => i.is_rent === 0);
+  assert.equal(rentInv.amount, 9000 + 2500 - 3000);
+  assert.equal(adv.status, 'paid'); assert.equal(adv.amount, 3000); assert.equal(adv.payment_ref, 'UTR42');
+  assert.equal((await one('SELECT status, guest_id FROM leads WHERE id=?', lead.id)).status, 'booked');
+  const t = await one('SELECT agreement_end FROM tenancies WHERE id=?', r.body.tenancy_id);
+  const end = new Date(today() + 'T00:00:00'); end.setMonth(end.getMonth() + 11);
+  assert.equal(t.agreement_end, addDays(require('../lib/util').ymd(end), -1));   // 11-month agreement ends the day before
+});
+
+test('team access: a warden sees only what they are given; money hidden; owner-only areas blocked', async () => {
+  const o = await login('owner@demo.com', 'owner123');
+  const staff = (await call('GET', '/owner/staff', o)).body.find(s => s.role === 'Security guard');
+  const g = await call('POST', `/owner/team/${staff.id}`, o, { email: 'ramesh@x.com', permissions: ['gate', 'tasks', 'bogus'] });
+  assert.ok(g.body.tempPassword);
+  const w = await login('ramesh@x.com', g.body.tempPassword);
+  const me = (await call('GET', '/me', w)).body;
+  assert.equal(me.role, 'staff'); assert.deepEqual(me.perms, ['gate', 'tasks']); assert.equal(me.brand.owner_id, 1);
+  const d = (await call('GET', '/owner/dashboard', w)).body;
+  assert.equal(d.collected, null); assert.equal(d.showMoney, false);
+  assert.equal((await call('GET', '/owner/invoices', w)).status, 403);
+  assert.equal((await call('GET', '/owner/reports', w)).status, 403);
+  assert.equal((await call('GET', '/owner/team', w)).status, 403);
+  assert.equal((await call('PUT', '/owner/branding', w, { brand_name: 'Hacked' })).status, 403);
+  assert.equal((await call('POST', '/owner/properties', w, { name: 'X' })).status, 403);
+  assert.equal((await call('GET', '/owner/visitors', w)).status, 200);
+  assert.equal((await call('GET', '/agreement/1', w)).status, 404);           // no guests access
+  // access removed → session ends and password stops working
+  assert.equal((await call('DELETE', `/owner/team/${staff.id}`, o)).status, 200);
+  assert.equal((await call('GET', '/owner/visitors', w)).status, 401);
+  assert.equal((await call('POST', '/login', null, { email: 'ramesh@x.com', password: g.body.tempPassword })).status, 401);
+});
+
+test('leave request: approval marks leave on the roll call and cancels meals; outpass needs no meal change', async () => {
+  const gTok = await login('guest@demo.com', 'guest123'), o = await login('owner@demo.com', 'owner123');
+  const from = addDays(today(), 2), to = addDays(today(), 4);
+  assert.equal((await call('POST', '/guest/outpasses', gTok, { kind: 'leave', from_date: addDays(today(), -1), to_date: to })).status, 400);
+  const lv = await call('POST', '/guest/outpasses', gTok, { kind: 'leave', from_date: from, to_date: to, reason: 'Going home' });
+  assert.equal((await call('POST', `/owner/outpasses/${lv.body.id}/approve`, o, { note: 'Ok' })).status, 200);
+  assert.equal((await call('POST', `/owner/outpasses/${lv.body.id}/approve`, o)).status, 400);
+  const gid = (await one(`SELECT id FROM users WHERE email='guest@demo.com'`)).id;
+  assert.equal((await one('SELECT COUNT(*) c FROM meal_skips WHERE guest_id=? AND date BETWEEN ? AND ?', gid, from, to)).c, 9);
+  const roll = (await call('GET', `/owner/attendance?property_id=1&date=${from}`, o)).body.guests.find(x => x.guest_id === gid);
+  assert.equal(roll.status, 'leave'); assert.equal(roll.away, 'leave');
+  // roll call: only for today/past and only own guests
+  assert.equal((await call('POST', '/owner/attendance', o, { property_id: 1, date: addDays(today(), 1), marks: [] })).status, 400);
+  const saved = await call('POST', '/owner/attendance', o, { property_id: 1, date: today(), marks: [{ guest_id: gid, status: 'present' }, { guest_id: 999999, status: 'present' }] });
+  assert.equal(saved.body.saved, 1);
+});
+
+test('tasks: linked complaint resolves when done; repeating maintenance schedules the next one', async () => {
+  const o = await login('owner@demo.com', 'owner123'), gTok = await login('guest@demo.com', 'guest123');
+  const c = await call('POST', '/guest/complaints', gTok, { category: 'Plumbing', description: 'Leaking tap' });
+  const staff = (await call('GET', '/owner/staff', o)).body[0];
+  const t = await call('POST', '/owner/tasks', o, { title: 'Fix tap', complaint_id: c.body.id, staff_id: staff.id, due_date: today() });
+  assert.equal((await one('SELECT status FROM complaints WHERE id=?', c.body.id)).status, 'in_progress');
+  assert.equal((await call('POST', `/guest/complaints/${c.body.id}/rate`, gTok, { rating: 5 })).status, 400);   // not resolved yet
+  await call('PUT', `/owner/tasks/${t.body.id}`, o, { status: 'done' });
+  assert.equal((await one('SELECT status FROM complaints WHERE id=?', c.body.id)).status, 'resolved');
+  assert.equal((await call('POST', `/guest/complaints/${c.body.id}/rate`, gTok, { rating: 4, comment: 'Quick' })).status, 200);
+  const ac = await call('POST', '/owner/tasks', o, { title: 'AC servicing', property_id: 1, due_date: today(), repeat_days: 90 });
+  const done = await call('PUT', `/owner/tasks/${ac.body.id}`, o, { status: 'done' });
+  assert.ok(done.body.next);
+  assert.equal((await one('SELECT due_date FROM tasks WHERE id=?', done.body.next)).due_date, addDays(today(), 90));
+  const fb = (await call('GET', '/owner/feedback', o)).body;
+  assert.equal(+fb.complaints.rating, 4);
+});
+
+test('renewal resets the signature; drawn signature is stored and visible to owner only', async () => {
+  const o = await login('owner@demo.com', 'owner123'), gTok = await login('guest@demo.com', 'guest123');
+  const t = await one(`SELECT t.id FROM tenancies t JOIN users u ON u.id=t.guest_id WHERE u.email='guest@demo.com'`);
+  assert.equal((await call('POST', `/owner/tenancies/${t.id}/renew`, o, { agreement_end: addDays(today(), 330), rent: 9000 })).status, 200);
+  assert.equal((await one('SELECT agreement_accepted_at, rent FROM tenancies WHERE id=?', t.id)).agreement_accepted_at, null);
+  assert.equal((await call('POST', '/guest/agreement/accept', gTok, { signed_name: 'Demo Guest', agree: true, signature: 'data:image/png;base64,' + Buffer.from('nope').toString('base64') })).status, 400);
+  assert.equal((await call('POST', '/guest/agreement/accept', gTok, { signed_name: 'Demo Guest', agree: true, signature: 'data:image/png;base64,' + png().toString('base64') })).status, 200);
+  const ag = (await call('GET', `/agreement/${t.id}`, o)).body;
+  assert.equal(ag.has_signature, true); assert.ok(!('signature' in ag));
+  const sig = await fetch(`${base}/agreement/${t.id}/signature`, { headers: { Authorization: 'Bearer ' + o } });
+  assert.ok(Buffer.from(await sig.arrayBuffer()).equals(png()));
+  const o2 = await login('other@x.com', 'secret1');
+  assert.equal((await fetch(`${base}/agreement/${t.id}/signature`, { headers: { Authorization: 'Bearer ' + o2 } })).status, 404);
+});
+
+test('feedback: one per month (updates), averages for the owner', async () => {
+  const gTok = await login('guest@demo.com', 'guest123'), o = await login('owner@demo.com', 'owner123');
+  assert.equal((await call('POST', '/guest/feedback', gTok, { overall: 9 })).status, 400);
+  await call('POST', '/guest/feedback', gTok, { overall: 3, food: 2, cleanliness: 4, comment: 'Food is bland' });
+  await call('POST', '/guest/feedback', gTok, { overall: 4, food: 3, cleanliness: 5, wifi: 2 });
+  const fb = (await call('GET', '/owner/feedback', o)).body;
+  const mine = fb.recent.filter(x => x.guest_name === 'Demo Guest');
+  assert.equal(mine.length, 1);                                   // second submission updated the first
+  assert.equal(mine[0].overall, 4); assert.equal(mine[0].wifi, 2);
+  assert.equal(fb.avg.n, 3);                                      // + 2 seeded ratings from last month
+});
+
+test('branding: owner sets name, colour and logo; guests see it; logo is public', async () => {
+  const o = await login('owner@demo.com', 'owner123'), gTok = await login('guest@demo.com', 'guest123');
+  assert.equal((await call('PUT', '/owner/branding', o, { brand_name: 'Sunrise Living', brand_color: '#0a7d5a', logo: png().toString('base64') })).status, 200);
+  const b = (await call('GET', '/me', gTok)).body.brand;
+  assert.equal(b.brand_name, 'Sunrise Living'); assert.equal(b.brand_color, '#0a7d5a'); assert.equal(b.has_logo, true);
+  assert.equal((await fetch(`${base}/public/logo/${b.owner_id}`)).headers.get('content-type'), 'image/png');
+  assert.equal((await call('PUT', '/owner/branding', o, { brand_color: 'red;}body{display:none' })).status, 200);
+  assert.equal((await call('GET', '/owner/branding', o)).body.brand_color, null);
+});
+
+test('accountant export: CSV of bills, payments and expenses with formula injection neutralised', async () => {
+  const o = await login('owner@demo.com', 'owner123');
+  await call('POST', '/owner/expenses', o, { category: 'Other', amount: 100, note: '=HYPERLINK("http://x")', date: today() });
+  const get = async (k) => { const r = await fetch(`${base}/owner/export/${k}?from=${addDays(today(), -400)}&to=${today()}`, { headers: { Authorization: 'Bearer ' + o } }); return [r, await r.text()]; };
+  const [r1, bills] = await get('invoices');
+  assert.match(r1.headers.get('content-disposition'), /attachment; filename="bills-/);
+  assert.ok(bills.includes('Bill no,For month'));
+  const [, pays] = await get('payments');
+  assert.ok(pays.split('\r\n').length > 10);
+  const [, exp] = await get('expenses');
+  assert.ok(exp.includes(`"'=HYPERLINK(""http://x"")"`));
+  const o2 = await login('other@x.com', 'secret1');
+  const [, other] = await (async () => { const r = await fetch(`${base}/owner/export/expenses`, { headers: { Authorization: 'Bearer ' + o2 } }); return [r, await r.text()]; })();
+  assert.equal(other.trim().split('\r\n').length, 1);   // header only
+});

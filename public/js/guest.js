@@ -1,5 +1,6 @@
 NAV.guest = [['#/', 'My stay', '🏠'], ['#/rent', 'Rent & bills', '💰'], ['#/food', 'Food', '🍽️'], ['#/complaints', 'Complaints', '🛠️'],
-  ['#/visitors', 'Visitors', '🚪'], ['#/documents', 'Documents', '📄'], ['#/notices', 'Notices', '📢'], ['#/account', 'Account', '⚙️']];
+  ['#/leave', 'Leave & outpass', '🧳'], ['#/visitors', 'Visitors', '🚪'], ['#/documents', 'Documents', '📄'], ['#/feedback', 'Feedback', '⭐'],
+  ['#/notices', 'Notices', '📢'], ['#/account', 'Account', '⚙️']];
 
 ROUTES.guest['/'] = async () => {
   const d = await api('/guest/home');
@@ -115,7 +116,9 @@ ROUTES.guest['/complaints'] = async () => {
   const list = await api('/guest/complaints');
   shell(`<div class="topbar"><h1>My complaints</h1><button class="btn primary" onclick="complaintForm()">+ New complaint</button></div>
     ${list.length ? list.map(c => `<div class="card"><div class="row between"><div>${badge(c.status)} <b>${esc(c.category)}</b></div><span class="muted">${fmtDate(c.created_at)}</span></div>
-      <p>${esc(c.description)}</p>${c.owner_note ? `<p class="reply"><b>Owner:</b> ${esc(c.owner_note)}</p>` : ''}</div>`).join('')
+      <p>${esc(c.description)}</p>${c.owner_note ? `<p class="reply"><b>Owner:</b> ${esc(c.owner_note)}</p>` : ''}
+      ${c.status === 'resolved' ? (c.rating ? `<p class="small">Your rating: <span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5 - c.rating)}</span></p>`
+        : `<button class="btn sm" onclick="rateComplaint(${c.id})">⭐ Rate how this was handled</button>`) : ''}</div>`).join('')
       : `<div class="card">${empty('No complaints raised. Something broken? Let your owner know.')}</div>`}`);
 };
 function complaintForm() {
@@ -154,15 +157,23 @@ ROUTES.guest['/documents'] = async () => {
     ${agreement ? `<div class="card"><div class="row between"><h2>Rental agreement</h2><button class="btn sm" onclick="printAgreement(store.agreement)">Print / PDF</button></div>
       ${agreementHtml(agreement)}
       ${agreement.agreement_accepted_at ? '' : `<form id="sign" class="sign-form"><label class="check"><input type="checkbox" name="agree"> I have read and agree to the terms above.</label>
-        <div class="field"><label>Type your full name to sign (${esc(state.user.name)})</label><input name="signed_name" required autocomplete="off"></div>
+        <div class="field"><label>Type your full name (${esc(state.user.name)})</label><input name="signed_name" required autocomplete="off"></div>
+        <div class="field"><label>Sign below with your finger or mouse</label><canvas class="sigpad" id="sigpad"></canvas>
+          <button type="button" class="btn sm" id="sigclear">Clear</button></div>
         <div class="error" hidden></div><button class="btn primary">Sign agreement</button></form>`}</div>
     <div class="card"><h2>Moving out?</h2>${t.planned_exit_date
       ? `<p>You've given notice to move out on <b>${fmtDate(t.planned_exit_date)}</b> (given ${fmtDate(t.notice_given_on)}).</p><button class="btn" onclick="withdrawNotice()">Withdraw notice</button>`
       : `<p class="muted">Notice period: ${agreement.notice_period_days} days. Your deposit is refunded after adjusting any dues.</p><button class="btn" onclick="giveNotice(${agreement.notice_period_days})">Give notice to vacate</button>`}</div>` : ''}`);
+  loadSignatures();
   const f = $('#sign');
+  const pad = f && signaturePad($('#sigpad'));
+  if (f) $('#sigclear').onclick = () => pad.clear();
   if (f) f.onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/guest/agreement/accept', { body: formData(f) }); toast('Agreement signed ✅'); render(); }
+    try {
+      if (pad.isEmpty()) throw new Error('Please sign in the box');
+      await api('/guest/agreement/accept', { body: { ...formData(f), signature: pad.toDataURL() } }); toast('Agreement signed ✅'); render();
+    }
     catch (ex) { const er = $('.error', f); er.hidden = false; er.textContent = ex.message; }
   };
 };
@@ -190,4 +201,48 @@ async function withdrawNotice() { if (confirm('Withdraw your move-out notice?'))
 ROUTES.guest['/notices'] = async () => {
   const list = await api('/guest/notices');
   shell(`<div class="topbar"><h1>Notices</h1></div><div class="card">${list.length ? list.map(n => `<div class="notice"><b>${esc(n.title)}</b><div class="pre">${esc(n.body)}</div><div class="muted">${fmtDate(n.created_at)}</div></div>`).join('') : empty('No notices from your PG.')}</div>`);
+};
+
+const starInput = (name, label, val = 0) => `<div class="field"><label>${label}</label><div class="star-input">${[5, 4, 3, 2, 1].map(n => `<input type="radio" id="${name}${n}" name="${name}" value="${n}" ${+val === n ? 'checked' : ''}><label for="${name}${n}" title="${n} star${n > 1 ? 's' : ''}">★</label>`).join('')}</div></div>`;
+
+function rateComplaint(id) {
+  modal('How was it handled?', starInput('rating', 'Your rating') + `<div class="field"><label>Comment (optional)</label><input name="comment"></div>`,
+    { submit: 'Submit', onSubmit: async (d) => { if (!d.rating) throw new Error('Choose 1 to 5 stars'); await api(`/guest/complaints/${id}/rate`, { body: d }); toast('Thanks for the feedback!'); } });
+}
+
+// ---------------- leave & outpass ----------------
+ROUTES.guest['/leave'] = async () => {
+  const list = await api('/guest/outpasses');
+  shell(`<div class="topbar"><h1>Leave & outpass</h1><button class="btn primary" onclick="outpassForm()">+ New request</button></div>
+    <p class="muted">Going home or staying out late? Ask here. When leave is approved, your meals for those days are cancelled automatically.</p>
+    <div class="card">${list.length ? list.map(o => `<div class="li"><div><b>${o.kind === 'leave' ? '🧳 Leave' : '🌙 Outpass'}</b> ${badge(o.status === 'pending' ? 'awaiting' : o.status)}
+        <div class="muted small">${fmtDate(o.from_date)}${o.to_date !== o.from_date ? ' → ' + fmtDate(o.to_date) : ''}${o.reason ? ' · ' + esc(o.reason) : ''}${o.owner_note ? ' · Owner: ' + esc(o.owner_note) : ''}</div></div>
+        ${o.status === 'pending' ? `<button class="btn sm" onclick="cancelOutpass(${o.id})">Cancel</button>` : ''}</div>`).join('') : empty('No requests yet.')}</div>`);
+};
+function outpassForm() {
+  modal('New request', `<div class="field"><label>Type</label><select name="kind" onchange="this.form.to_date.closest('.field').hidden = this.value !== 'leave'">
+      <option value="leave">Leave (away overnight)</option><option value="outpass">Outpass (out late today / one day)</option></select></div>
+    <div class="two"><div class="field"><label>From</label><input name="from_date" type="date" min="${today()}" value="${addDays(today(), 1)}" required></div>
+      <div class="field"><label>Back on</label><input name="to_date" type="date" min="${today()}" value="${addDays(today(), 3)}"></div></div>
+    <div class="field"><label>Reason</label><input name="reason" placeholder="e.g. Going home for Diwali"></div>`,
+    { submit: 'Send request', onSubmit: async (d) => { await api('/guest/outpasses', { body: d }); toast('Sent to your PG'); } });
+}
+async function cancelOutpass(id) { await api(`/guest/outpasses/${id}`, { method: 'DELETE' }); render(); }
+
+// ---------------- monthly feedback ----------------
+ROUTES.guest['/feedback'] = async () => {
+  const { month, items } = await api('/guest/feedback');
+  const cur = items.find(f => f.month === month) || {};
+  shell(`<div class="topbar"><h1>Feedback</h1></div>
+    <form class="card" id="fbf"><h2>How was ${monthName(month)}?</h2><p class="muted small">Your PG sees the ratings to improve things. You can update this any time this month.</p>
+      ${starInput('overall', 'Overall', cur.overall)}${starInput('food', 'Food', cur.food)}${starInput('cleanliness', 'Cleanliness', cur.cleanliness)}
+      ${starInput('staff', 'Staff behaviour', cur.staff)}${starInput('wifi', 'WiFi', cur.wifi)}
+      <div class="field"><label>Anything to tell the owner?</label><textarea name="comment" rows="3">${esc(cur.comment || '')}</textarea></div>
+      <div class="error" hidden></div><button class="btn primary">${cur.overall ? 'Update' : 'Submit'} feedback</button></form>
+    ${items.filter(f => f.month !== month).length ? `<div class="card"><h2>Earlier months</h2>${items.filter(f => f.month !== month).map(f => `<div class="li"><span>${monthName(f.month)}</span><span class="stars">${'★'.repeat(f.overall)}${'☆'.repeat(5 - f.overall)}</span></div>`).join('')}</div>` : ''}`);
+  $('#fbf').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/guest/feedback', { body: formData(e.target) }); toast('Thank you! 🙏'); render(); }
+    catch (ex) { const er = $('#fbf .error'); er.hidden = false; er.textContent = ex.message; }
+  };
 };

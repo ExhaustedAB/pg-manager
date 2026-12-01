@@ -1,6 +1,8 @@
-NAV.owner = [['#/', 'Dashboard', '📊'], ['#/properties', 'Properties', '🏢'], ['#/guests', 'Guests', '👥'], ['#/rent', 'Rent & bills', '💰'],
-  ['#/complaints', 'Complaints', '🛠️'], ['#/documents', 'Documents', '📄'], ['#/visitors', 'Visitors', '🚪'], ['#/food', 'Food', '🍽️'],
-  ['#/staff', 'Staff', '👷'], ['#/expenses', 'Expenses', '🧾'], ['#/reports', 'Reports', '📈'], ['#/notices', 'Notices', '📢'], ['#/account', 'Account', '⚙️']];
+NAV.owner = [['#/', 'Dashboard', '📊', 'any'], ['#/properties', 'Properties', '🏢', 'any'], ['#/guests', 'Guests', '👥', 'guests'],
+  ['#/leads', 'Leads & bookings', '🎯', 'leads'], ['#/rent', 'Rent & bills', '💰', 'billing'], ['#/complaints', 'Complaints', '🛠️', 'complaints'],
+  ['#/tasks', 'Tasks', '✅', 'tasks'], ['#/documents', 'Documents', '📄', 'documents'], ['#/gate', 'Gate & attendance', '🚪', 'gate'],
+  ['#/food', 'Food', '🍽️', 'food'], ['#/staff', 'Staff & team', '👷', 'staff'], ['#/expenses', 'Expenses', '🧾', 'expenses'],
+  ['#/reports', 'Reports', '📈', 'reports'], ['#/notices', 'Notices', '📢', 'notices'], ['#/account', 'Account', '⚙️', 'any']];
 
 const EXPENSE_CATS = ['Groceries', 'Electricity bill', 'Water', 'Internet', 'Gas / LPG', 'Maintenance', 'Cleaning supplies', 'Salary', 'Building rent / lease', 'Property tax', 'Other'];
 const propOptions = (props, sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + props.map(p => `<option value="${p.id}" ${p.id == sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
@@ -8,31 +10,34 @@ async function getProps() { store.props = await api('/owner/properties'); return
 
 // ===================== dashboard =====================
 ROUTES.owner['/'] = async () => {
-  const [d, complaints, toVerify] = await Promise.all([api('/owner/dashboard'), api('/owner/complaints'), api('/owner/invoices?status=pending_verification')]);
+  const [d, complaints, toVerify] = await Promise.all([api('/owner/dashboard'), can('complaints') ? api('/owner/complaints') : [],
+    can('billing') ? api('/owner/invoices?status=pending_verification') : []]);
   const occPct = d.beds ? Math.round(d.occupied / d.beds * 100) : 0;
   const open = complaints.filter(c => c.status !== 'resolved').slice(0, 4);
   shell(`<div class="topbar"><div><h1>Dashboard</h1><div class="muted">${monthName(d.month)}</div></div></div>
     ${d.properties === 0 ? `<div class="card"><h2>Welcome! 👋</h2><p>Start by adding your first property, then rooms and guests.</p><a class="btn primary" href="#/properties">Add a property</a></div>` : ''}
     <div class="grid">
       <a class="card stat link" href="#/properties"><div class="label">Occupancy</div><div class="value">${occPct}%</div><div class="sub">${d.occupied} of ${d.beds} beds · ${d.vacant} vacant</div></a>
-      <a class="card stat link" href="#/rent"><div class="label">Collected this month</div><div class="value">${inr(d.collected)}</div><div class="sub">${inr(d.pending)} still pending</div></a>
+      ${d.showMoney ? `<a class="card stat link" href="#/rent"><div class="label">Collected this month</div><div class="value">${inr(d.collected)}</div><div class="sub">${inr(d.pending)} still pending</div></a>
       <a class="card stat link" href="#/rent?status=overdue&month="><div class="label">Overdue</div><div class="value bad-text">${inr(d.overdue.amt)}</div><div class="sub">${d.overdue.c} bill(s)</div></a>
-      <a class="card stat link" href="#/reports"><div class="label">Profit this month</div><div class="value">${inr(d.collected - d.expenses)}</div><div class="sub">Expenses ${inr(d.expenses)}</div></a>
+      <a class="card stat link" href="#/reports"><div class="label">Profit this month</div><div class="value">${inr(d.collected - d.expenses)}</div><div class="sub">Expenses ${inr(d.expenses)}</div></a>` : ''}
     </div>
     <div class="grid wide">
-      <div class="card"><h2>Payments to verify (${toVerify.length})</h2>
+      ${can('billing') ? `<div class="card"><h2>Payments to verify (${toVerify.length})</h2>
         ${toVerify.length ? toVerify.map(i => `<div class="li"><div><b>${esc(i.guest_name)}</b> · Room ${esc(i.room_no)}<div class="muted">${inr(i.amount)} · ${esc(i.method)} ref ${esc(i.payment_ref)}</div></div>
           <div class="row"><button class="btn sm primary" onclick="verifyPay(${i.id})">Confirm</button><button class="btn sm danger" onclick="rejectPay(${i.id})">Reject</button></div></div>`).join('')
-          : '<div class="muted">Nothing waiting. Guests\' "I have paid" claims show up here.</div>'}</div>
-      <div class="card"><h2>Open complaints (${d.openComplaints})</h2>
+          : '<div class="muted">Nothing waiting. Guests\' "I have paid" claims show up here.</div>'}</div>` : ''}
+      ${can('complaints') ? `<div class="card"><h2>Open complaints (${d.openComplaints})</h2>
         ${open.length ? open.map(c => `<div class="li"><div>${badge(c.status)} <b>${esc(c.category)}</b> — ${esc(c.guest_name)} (Room ${esc(c.room_no)})<div class="muted">${esc(c.description)}</div></div></div>`).join('') + '<a href="#/complaints">View all →</a>'
-          : '<div class="muted">No open complaints 🎉</div>'}</div>
+          : '<div class="muted">No open complaints 🎉</div>'}</div>` : ''}
       <div class="card"><h2>Tomorrow's meals</h2><div class="muted">${fmtDate(d.tomorrow)}</div>
         <div class="meals">${MEALS.map(m => `<div><div class="value">${d.meals[m]}</div><div class="muted">${cap(m)}</div></div>`).join('')}</div><a href="#/food">Menu & attendance →</a></div>
       <div class="card"><h2>Needs attention</h2>
-        <div class="li"><span>📄 Documents to review</span><a href="#/documents"><b>${d.pendingDocs}</b></a></div>
-        <div class="li"><span>🚪 Visitors inside now</span><a href="#/visitors"><b>${d.visitorsIn}</b></a></div>
-        <div class="li"><span>🗓️ Visitors expected today</span><a href="#/visitors"><b>${d.visitorsExpected}</b></a></div>
+        ${[['🎯 Open leads', '#/leads', d.newLeads, 'leads'], ['🧳 Leave / outpass requests', '#/gate', d.pendingOutpasses, 'gate'],
+           ['✅ Open tasks', '#/tasks', d.openTasks + (d.overdueTasks ? ` (${d.overdueTasks} overdue)` : ''), 'tasks'], ['📄 Documents to review', '#/documents', d.pendingDocs, 'documents'],
+           ['🚪 Visitors inside now', '#/gate?tab=visitors', d.visitorsIn, 'gate'], ['🗓️ Visitors expected today', '#/gate?tab=visitors', d.visitorsExpected, 'gate']]
+          .filter(x => can(x[3])).map(([l, h, n]) => `<div class="li"><span>${l}</span><a href="${h}"><b>${n}</b></a></div>`).join('')}
+        ${(can('guests') ? d.renewals : []).map(x => `<div class="li"><span>📝 ${esc(x.name)} (Room ${esc(x.room_no)}) agreement ends</span><b>${fmtDate(x.agreement_end)}</b></div>`).join('')}
         ${d.leaving.map(l => `<div class="li"><span>📦 ${esc(l.name)} (Room ${esc(l.room_no)}) moving out</span><b>${fmtDate(l.planned_exit_date)}</b></div>`).join('')}
       </div>
     </div>`);
@@ -49,6 +54,8 @@ ROUTES.owner['/properties'] = async () => {
       <p>${p.rooms} rooms · ${p.beds} beds · <b>${p.occupied}</b> occupied</p>
       <div class="muted small">Rent due day ${p.due_day}${p.auto_invoice ? ' · auto-billing on' : ''}${p.late_fee_type !== 'none' ? ` · late fee ${inr(p.late_fee_amount)}${p.late_fee_type === 'per_day' ? '/day' : ''}` : ''}${p.electricity_rate ? ` · electricity ₹${p.electricity_rate}/unit` : ''}</div>
       <div class="row" style="margin-top:.75rem"><a class="btn primary sm" href="#/properties/${p.id}">Rooms & beds</a>
+        ${can('properties') ? `<button class="btn sm" onclick="photosManager(${p.id})">📷 Photos</button>` : ''}
+        ${p.listed && p.slug ? `<a class="btn sm" target="_blank" rel="noopener" href="/#/listing/${esc(p.slug)}">🌐 Public page</a>` : ''}
         <button class="btn sm" onclick="propertyForm(${p.id})">Settings</button></div></div>`).join('')}</div>`
       : `<div class="card">${empty('No properties yet. Add your PG, hostel or building to get started.')}</div>`}`);
 };
@@ -69,7 +76,15 @@ function propertyForm(id) {
       <div class="field"><label>Max late fee (per-day only, ₹)</label><input name="late_fee_cap" type="number" min="0" value="${p.late_fee_cap || ''}" placeholder="0 = no cap"></div></div>
     <h3>Agreement</h3>
     <div class="field"><label>Notice period (days)</label><input name="notice_period_days" type="number" min="0" value="${p.notice_period_days}"></div>
-    <div class="field"><label>House rules (shown in the rental agreement)</label><textarea name="house_rules" rows="4">${esc(p.house_rules)}</textarea></div>`,
+    <div class="field"><label>House rules (shown in the rental agreement)</label><textarea name="house_rules" rows="4">${esc(p.house_rules)}</textarea></div>
+    <h3>Public listing page</h3>
+    <p class="muted small">A page anyone can open to see photos, rooms, rent and free beds, and send you an enquiry (it arrives in Leads).</p>
+    <label class="check"><input type="checkbox" name="listed" ${p.listed ? 'checked' : ''}> Show this property on a public page</label>
+    <div class="field"><label>Page address</label><div class="row"><span class="muted small">${esc(location.origin)}/#/listing/</span><input name="slug" class="auto" value="${esc(p.slug || '')}" placeholder="sunrise-pg-koramangala"></div></div>
+    <div class="two"><div class="field"><label>Who it's for</label><select name="gender">${[['any', 'Anyone'], ['boys', 'Boys'], ['girls', 'Girls'], ['co-living', 'Co-living']].map(([v, l]) => `<option value="${v}" ${p.gender === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>Enquiry phone (call / WhatsApp)</label><input name="contact_phone" value="${esc(p.contact_phone || '')}" inputmode="tel"></div></div>
+    <div class="field"><label>Description</label><textarea name="description" rows="3" placeholder="5 min from metro, home-style food, 24×7 security…">${esc(p.description || '')}</textarea></div>
+    <div class="field"><label>Amenities (comma separated)</label><input name="amenities" value="${esc(p.amenities || '')}" placeholder="WiFi, AC, Meals, Laundry, Power backup, CCTV"></div>`,
     { wide: true, onSubmit: (d) => p.id ? api(`/owner/properties/${p.id}`, { method: 'PUT', body: d }) : api('/owner/properties', { body: d }) });
 }
 
@@ -102,23 +117,31 @@ function roomForm(propId, roomId) {
 async function deleteRoom(id) { if (!confirm('Delete this room?')) return; try { await api(`/owner/rooms/${id}`, { method: 'DELETE' }); render(); } catch (e) { toast(e.message); } }
 
 // ===================== guests =====================
-async function guestForm(propId, roomId) {
+async function guestForm(propId, roomId, lead = null) {
+  store.pendingLead = lead;
   const props = store.props?.length ? store.props : await getProps();
   if (!props.length) return toast('Add a property first');
   const pid = propId || props[0].id;
   const rooms = (await api(`/owner/properties/${pid}/rooms`)).filter(r => r.occupants.length < r.capacity);
   const sel = rooms.find(r => r.id === roomId) || rooms[0];
   modal('Add guest', `
-    <div class="field"><label>Property</label><select name="_prop" onchange="guestForm(+this.value)">${propOptions(props, pid)}</select></div>
+    <div class="field"><label>Property</label><select name="_prop" onchange="guestForm(+this.value, null, store.pendingLead)">${propOptions(props, pid)}</select></div>
     ${rooms.length ? `<div class="field"><label>Room</label><select name="room_id" required onchange="this.form.rent.value=this.selectedOptions[0].dataset.rent">${rooms.map(r => `<option value="${r.id}" data-rent="${r.rent}" ${r === sel ? 'selected' : ''}>Room ${esc(r.room_no)} — ${r.capacity - r.occupants.length} bed(s) free · ${inr(r.rent)}</option>`).join('')}</select></div>
-    <div class="two"><div class="field"><label>Guest name</label><input name="name" required autocomplete="off"></div><div class="field"><label>Mobile</label><input name="phone" inputmode="tel"></div></div>
-    <div class="field"><label>Email (guest's login)</label><input name="email" type="email" required autocomplete="off"></div>
+    <div class="two"><div class="field"><label>Guest name</label><input name="name" required autocomplete="off" value="${esc(lead?.name || '')}"></div><div class="field"><label>Mobile</label><input name="phone" inputmode="tel" value="${esc(lead?.phone || '')}"></div></div>
+    <div class="field"><label>Email (guest's login)</label><input name="email" type="email" required autocomplete="off" value="${esc(lead?.email || '')}"></div>
+    ${lead ? `<input type="hidden" name="lead_id" value="${lead.id}"><p class="muted small">Booking from lead: ${esc(lead.name)}</p>` : ''}
     <div class="two"><div class="field"><label>Monthly rent (₹)</label><input name="rent" type="number" value="${sel.rent}"></div>
       <div class="field"><label>Security deposit (₹)</label><input name="deposit" type="number" value="${sel.rent * 2}"></div></div>
-    <div class="field"><label>Move-in date</label><input name="start_date" type="date" value="${today()}" required></div>` : `<p class="error">No vacant beds in this property.</p>`}`,
+    <div class="two"><div class="field"><label>Move-in date</label><input name="start_date" type="date" value="${lead?.move_in_date || today()}" required></div>
+      <div class="field"><label>Agreement length</label><select name="agreement_months">${[[0, 'No fixed term'], [3, '3 months'], [6, '6 months'], [11, '11 months'], [12, '12 months']].map(([v, l]) => `<option value="${v}" ${v === 11 ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <div class="field"><label>Food / mess charge per month (₹, 0 if included or not taken)</label><input name="food_charge" type="number" min="0" value="0"></div>
+    <div class="two"><div class="field"><label>Booking advance received now (₹)</label><input name="advance" type="number" min="0" value="0"></div>
+      <div class="field"><label>Advance paid via</label><select name="advance_method"><option>UPI</option><option>Cash</option><option>Bank transfer</option></select></div></div>
+    <p class="muted small">The advance is recorded as paid and deducted from the first month's bill.</p>` : `<p class="error">No vacant beds in this property.</p>`}`,
     { submit: 'Add guest', onSubmit: async (d) => {
       if (!d.room_id) throw new Error('No vacant bed selected');
       const r = await api('/owner/guests', { body: d });
+      store.pendingLead = null;
       if (r.tempPassword) setTimeout(() => modal('Guest added ✅', `<p>Share these login details with <b>${esc(d.name)}</b>:</p>
         <div class="creds">Website: <b>${esc(location.origin)}</b><br>Email: <b>${esc(d.email)}</b><br>Password: <b>${esc(r.tempPassword)}</b></div>
         <p class="muted">They should change the password after logging in, then upload ID and sign the agreement.</p>
@@ -141,7 +164,7 @@ ROUTES.owner['/guests'] = async () => {
         <td>${inr(g.rent)}<div class="muted">Dep. ${inr(g.deposit)}</div></td>
         <td>${g.dues ? `<b class="bad-text">${inr(g.dues)}</b>` : '—'}</td>
         <td><div>${g.docs_verified ? `<span class="badge ok">ID ✓</span>` : g.docs_pending ? `<a href="#/documents" class="badge warn">ID to review</a>` : `<span class="badge bad">No ID</span>`}</div>
-          <div style="margin-top:.25rem">${g.agreement_accepted_at ? '<span class="badge ok">Signed</span>' : '<span class="badge warn">Unsigned</span>'}</div></td>
+          <div style="margin-top:.25rem">${g.agreement_accepted_at ? '<span class="badge ok">Signed</span>' : '<span class="badge warn">Unsigned</span>'}${g.agreement_end && g.status === 'active' ? `<div class="muted small">${g.agreement_end < addDays(today(), 30) ? '<b class="bad-text">Ends</b>' : 'Ends'} ${fmtDate(g.agreement_end)}</div>` : ''}</div></td>
         <td>${badge(g.status)}<div class="muted">Since ${fmtDate(g.start_date)}${g.end_date ? `<br>Left ${fmtDate(g.end_date)}` : ''}${g.planned_exit_date && g.status === 'active' ? `<br><b>Leaving ${fmtDate(g.planned_exit_date)}</b>` : ''}</div></td>
         <td><button class="btn sm" onclick="guestActions(${g.tenancy_id})">Manage</button></td></tr>`).join('')}
       </tbody></table>` : empty('No guests here.')}</div>`);
@@ -154,16 +177,26 @@ function guestActions(tid) {
       <button type="button" class="btn" onclick="viewAgreement(${tid})">📝 View / print agreement</button>
       ${g.phone ? `<a class="btn" href="tel:${esc(g.phone)}">📞 Call</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(g.phone.replace(/\D/g, '').slice(-10))}">💬 WhatsApp</a>` : ''}
       ${active ? `<button type="button" class="btn" onclick="chargeForm(${tid})">➕ Add a charge</button>
-      <button type="button" class="btn" onclick="editStay(${tid})">✏️ Edit rent / deposit</button>
+      <button type="button" class="btn" onclick="editStay(${tid})">✏️ Edit rent, deposit, food</button>
+      <button type="button" class="btn" onclick="renewStay(${tid})">🔄 Renew agreement</button>
       <button type="button" class="btn" onclick="moveGuest(${tid})">🔁 Change room</button>
       <button type="button" class="btn danger" onclick="vacate(${tid})">📦 Move out & settle deposit</button>` : `
       <div class="card"><b>Settlement</b><br>Deposit ${inr(g.deposit)} − deductions ${inr(g.deposit_deductions)}${g.deduction_note ? ` (${esc(g.deduction_note)})` : ''} − dues adjusted ${inr(g.dues_adjusted)}
         = <b>${g.deposit_refund >= 0 ? 'refund ' + inr(g.deposit_refund) : 'payable by guest ' + inr(-g.deposit_refund)}</b></div>`}
     </div>`, { noFooter: true });
 }
+function renewStay(tid) {
+  const g = store.guests.find(x => x.tenancy_id === tid);
+  const base = g.agreement_end && g.agreement_end > today() ? g.agreement_end : today();
+  modal(`Renew agreement – ${g.name}`, `<div class="two"><div class="field"><label>New end date</label><input name="agreement_end" type="date" min="${addDays(today(), 1)}" value="${addDays(base, 334)}" required></div>
+    <div class="field"><label>Rent from next bill (₹)</label><input name="rent" type="number" value="${g.rent}"></div></div>
+    <p class="muted">${esc(g.name)} is notified and asked to sign the updated agreement.</p>`,
+    { submit: 'Renew', onSubmit: async (d) => { await api(`/owner/tenancies/${tid}/renew`, { body: d }); toast('Agreement renewed'); } });
+}
 async function viewAgreement(tid) {
   const t = await api(`/agreement/${tid}`);
   modal('Rental agreement', agreementHtml(t) + `<div class="actions"><button type="button" class="btn primary" id="pa">Print / PDF</button></div>`, { wide: true, noFooter: true });
+  loadSignatures($('#modal-root'));
   $('#pa').onclick = () => printAgreement(t);
 }
 function chargeForm(tid) {
@@ -175,8 +208,11 @@ function chargeForm(tid) {
 }
 function editStay(tid) {
   const g = store.guests.find(x => x.tenancy_id === tid);
-  modal('Edit rent / deposit', `<div class="two"><div class="field"><label>Monthly rent (₹)</label><input name="rent" type="number" value="${g.rent}"></div>
-    <div class="field"><label>Deposit (₹)</label><input name="deposit" type="number" value="${g.deposit}"></div></div><p class="muted">New rent applies from the next bill.</p>`,
+  modal('Edit stay', `<div class="two"><div class="field"><label>Monthly rent (₹)</label><input name="rent" type="number" value="${g.rent}"></div>
+    <div class="field"><label>Deposit (₹)</label><input name="deposit" type="number" value="${g.deposit}"></div></div>
+    <div class="two"><div class="field"><label>Food / mess per month (₹)</label><input name="food_charge" type="number" min="0" value="${g.food_charge || 0}"></div>
+    <div class="field"><label>Agreement ends</label><input name="agreement_end" type="date" value="${g.agreement_end || ''}"></div></div>
+    <p class="muted">Rent and food changes apply from the next bill.</p>`,
     { onSubmit: (d) => api(`/owner/tenancies/${tid}`, { method: 'PUT', body: d }) });
 }
 async function moveGuest(tid) {
@@ -287,7 +323,9 @@ ROUTES.owner['/complaints'] = async () => {
         <div>${badge(c.status)} <b>${esc(c.category)}</b> · ${esc(c.guest_name)} · Room ${esc(c.room_no)} · ${esc(c.property_name)}</div>
         <span class="muted">${fmtDate(c.created_at)}</span></div>
       <p>${esc(c.description)}</p>${c.owner_note ? `<p class="reply">Your reply: ${esc(c.owner_note)}</p>` : ''}
-      <button class="btn sm" onclick="updateComplaint(${c.id})">Update</button></div>`).join('')
+      ${c.rating ? `<p class="small">Guest rating: ${'★'.repeat(c.rating)}${'☆'.repeat(5 - c.rating)}${c.rating_comment ? ' — ' + esc(c.rating_comment) : ''}</p>` : ''}
+      <div class="row"><button class="btn sm" onclick="updateComplaint(${c.id})">Update</button>
+        ${c.status !== 'resolved' && can('tasks') ? `<button class="btn sm" onclick="taskForm(null, ${c.id})">→ Assign as task</button>` : ''}</div></div>`).join('')
       : `<div class="card">${empty('No complaints yet.')}</div>`}`);
 };
 function updateComplaint(id) {
@@ -370,10 +408,11 @@ ROUTES.owner['/staff'] = async () => {
   store.staff = list;
   const total = list.filter(s => s.active).reduce((a, s) => a + s.salary, 0);
   shell(`<div class="topbar"><div><h1>Staff</h1><div class="muted">Monthly payroll ${inr(total)}</div></div><button class="btn primary" onclick="staffForm()">+ Add staff</button></div>
-    <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Name</th><th>Role</th><th>Property</th><th>Salary</th><th>${monthName(thisMonth())}</th><th></th></tr></thead><tbody>
+    <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Name</th><th>Role</th><th>Property</th><th>Salary</th><th>${monthName(thisMonth())}</th>${isOwner() ? '<th>App login</th>' : ''}<th></th></tr></thead><tbody>
       ${list.map(s => `<tr class="${s.active ? '' : 'dim'}"><td><b>${esc(s.name)}</b><div class="muted">${s.phone ? `<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>` : ''}</div></td><td>${esc(s.role)}${s.active ? '' : ' <span class="badge info">Inactive</span>'}</td>
         <td>${esc(s.property_name || 'All')}</td><td>${inr(s.salary)}</td>
         <td>${s.paid_this_month ? `<span class="badge ok">Paid ${inr(s.paid_this_month)}</span>` : s.active ? '<span class="badge warn">Unpaid</span>' : '—'}</td>
+        ${isOwner() ? `<td>${s.active ? `<button class="btn sm" onclick="teamForm(${s.id})">${s.user_id ? '🔑 Manage access' : '+ Give app login'}</button>` : '—'}</td>` : ''}
         <td><div class="row">${s.active && !s.paid_this_month ? `<button class="btn sm primary" onclick="paySalary(${s.id})">Pay salary</button>` : ''}<button class="btn sm" onclick="staffForm(${s.id})">Edit</button></div></td></tr>`).join('')}
       </tbody></table>` : empty('Add your cook, cleaner, warden or security guard to track salaries.')}</div>`);
 };
@@ -425,7 +464,7 @@ ROUTES.owner['/reports'] = async () => {
   const [r, props] = await Promise.all([api(`/owner/reports?months=${months}${pid ? '&property_id=' + pid : ''}`), getProps()]);
   const sum = (k) => r.series.reduce((a, x) => a + x[k], 0);
   const rows = r.series.map(s => ({ label: monthShort(s.month), ...s }));
-  const kindLabel = { rent: 'Rent', electricity: 'Electricity', late_fee: 'Late fees', other: 'Other charges' };
+  const kindLabel = { rent: 'Rent', electricity: 'Electricity', late_fee: 'Late fees', food: 'Food / mess', advance: 'Booking advances', other: 'Other charges' };
   const nav = (k, v) => `location.hash='#/reports?m='+(${k === 'm' ? v : `'${months}'`})+'&p='+(${k === 'p' ? v : `'${pid}'`})`;
   shell(`<div class="topbar"><h1>Reports</h1><div class="row">
       <select class="auto" onchange="${nav('p', 'this.value')}">${propOptions(props, pid, 'All properties')}</select>
@@ -450,9 +489,14 @@ ROUTES.owner['/reports'] = async () => {
         <div class="li"><span>Overdue up to 30 days</span><b>${inr(r.aging.d0_30)}</b></div>
         <div class="li"><span>Overdue over 30 days</span><b class="bad-text">${inr(r.aging.d30plus)}</b></div>
         ${r.defaulters.length ? `<h3 style="margin-top:1rem">Top defaulters</h3>${r.defaulters.map(d => `<div class="li"><span>${esc(d.name)} · Room ${esc(d.room_no)}<div class="muted small">since ${fmtDate(d.oldest)}</div></span><b class="bad-text">${inr(d.amount)}</b></div>`).join('')}` : ''}</div>
+      <div class="card" id="fbcard"><h2>Guest feedback</h2><div class="muted">Loading…</div></div>
+      <div class="card"><h2>Export for your accountant</h2><p class="muted small">Spreadsheet files (open in Excel / Google Sheets, import into Tally or Zoho Books).</p>
+        <div class="two"><div class="field"><label>From</label><input type="date" id="exFrom" value="${addDays(today(), -30)}"></div><div class="field"><label>To</label><input type="date" id="exTo" value="${today()}"></div></div>
+        <div class="row"><button class="btn" onclick="exportFile('invoices')">⬇ Bills</button><button class="btn" onclick="exportFile('payments')">⬇ Payments received</button>${can('expenses') ? `<button class="btn" onclick="exportFile('expenses')">⬇ Expenses</button>` : ''}</div></div>
     </div>`);
   store.report = r;
   wireCharts();
+  loadFeedbackCard();
 };
 function exportReport() {
   const lines = [['Month', 'Billed', 'Received', 'Expenses', 'Profit'], ...store.report.series.map(s => [s.month, s.billed, s.income, s.expenses, s.profit])];

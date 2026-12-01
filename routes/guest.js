@@ -4,6 +4,7 @@ const { fail, auth, id: aid, activeTenancy } = require('../lib/access');
 const billing = require('../lib/billing');
 const payments = require('../lib/payments');
 const { notify } = require('../lib/notify');
+const { sniff } = require('../lib/files');
 
 const r = express.Router();
 r.use(auth('guest'));
@@ -11,14 +12,6 @@ r.use(auth('guest'));
 const MEALS = ['breakfast', 'lunch', 'dinner'];
 const DOC_TYPES = ['Aadhaar card', 'PAN card', 'Passport', 'Driving licence', 'Voter ID', 'College / Employee ID', 'Photo', 'Other'];
 const MAX_UPLOAD = 5 * 1024 * 1024;
-// detect file type from its first bytes rather than trusting the client
-function sniff(buf) {
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return ['image/jpeg', 'jpg'];
-  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return ['image/png', 'png'];
-  if (buf.slice(0, 5).toString() === '%PDF-') return ['application/pdf', 'pdf'];
-  if (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return ['image/webp', 'webp'];
-  return null;
-}
 const ownInvoice = (guestId, invId) => one(`SELECT i.*, t.guest_id, r.property_id FROM invoices i JOIN tenancies t ON t.id=i.tenancy_id JOIN rooms r ON r.id=t.room_id WHERE i.id=? AND t.guest_id=?`, aid(invId), guestId);
 
 r.get('/home', async (req, res) => {
@@ -125,7 +118,13 @@ r.post('/agreement/accept', async (req, res) => {
   const name = String(req.body?.signed_name || '').trim();
   if (name.toLowerCase() !== req.user.name.trim().toLowerCase()) return fail(res, 400, `Type your full name exactly as "${req.user.name}" to sign`);
   if (!req.body?.agree) return fail(res, 400, 'Please tick the box to agree');
-  await run(`UPDATE tenancies SET agreement_accepted_at=${NOW}, agreement_signed_name=?, agreement_ip=? WHERE id=?`, name, req.ip, t.id);
+  // drawn signature (PNG from the signature pad) — optional for older app versions, required by the current one
+  let sig = null;
+  if (req.body?.signature) {
+    sig = Buffer.from(String(req.body.signature).replace(/^data:[^,]*,/, ''), 'base64');
+    if (sniff(sig)?.[0] !== 'image/png' || sig.length > 300 * 1024) return fail(res, 400, 'Signature image is invalid');
+  }
+  await run(`UPDATE tenancies SET agreement_accepted_at=${NOW}, agreement_signed_name=?, agreement_ip=?, signature=? WHERE id=?`, name, req.ip, sig, t.id);
   await notify(t.owner_id, { title: `${req.user.name} signed the rental agreement`, link: '#/guests', external: false });
   res.json({ ok: true });
 });
@@ -184,6 +183,52 @@ r.delete('/visitors/:id', async (req, res) => {
   const v = await one(`SELECT * FROM visitors WHERE id=? AND guest_id=? AND status='expected'`, req.params.id, req.user.id);
   if (!v) return fail(res, 404, 'Not found');
   await run(`UPDATE visitors SET status='cancelled' WHERE id=?`, v.id);
+  res.json({ ok: true });
+});
+
+// ---------- complaint rating ----------
+r.post('/complaints/:id/rate', async (req, res) => {
+  const c = await one(`SELECT * FROM complaints WHERE id=? AND guest_id=?`, aid(req.params.id), req.user.id);
+  if (!c) return fail(res, 404, 'Not found');
+  if (c.status !== 'resolved') return fail(res, 400, 'You can rate once it is resolved');
+  const rating = +req.body?.rating;
+  if (!(rating >= 1 && rating <= 5)) return fail(res, 400, 'Choose 1 to 5 stars');
+  await run('UPDATE complaints SET rating=?, rating_comment=? WHERE id=?', Math.round(rating), String(req.body?.comment || '').slice(0, 500), c.id);
+  res.json({ ok: true });
+});
+
+// ---------- leave & outpass ----------
+r.get('/outpasses', async (req, res) => res.json(await q('SELECT * FROM outpasses WHERE guest_id=? ORDER BY id DESC LIMIT 50', req.user.id)));
+r.post('/outpasses', async (req, res) => {
+  const t = await activeTenancy(req.user.id);
+  if (!t) return fail(res, 400, 'No active stay');
+  const { kind, from_date, to_date, reason } = req.body || {};
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  if (!['outpass', 'leave'].includes(kind)) return fail(res, 400, 'Choose outpass or leave');
+  const to = kind === 'outpass' ? from_date : to_date;
+  if (!isDate(from_date) || !isDate(to) || from_date < today() || to < from_date) return fail(res, 400, 'Choose valid dates (today or later)');
+  if (to > addDays(from_date, 60)) return fail(res, 400, 'Leave can be at most 60 days');
+  const id = await insert('INSERT INTO outpasses (guest_id,property_id,kind,from_date,to_date,reason) VALUES (?,?,?,?,?,?)', req.user.id, t.property_id, kind, from_date, to, String(reason || '').slice(0, 300));
+  await notify(t.owner_id, { title: `${kind === 'leave' ? 'Leave' : 'Outpass'} request: ${req.user.name} (Room ${t.room_no})`, body: `${from_date}${to !== from_date ? ' to ' + to : ''}${reason ? ' — ' + reason : ''}`, link: '#/gate', external: false });
+  res.json({ id });
+});
+r.delete('/outpasses/:id', async (req, res) => {
+  if (!(await run(`UPDATE outpasses SET status='cancelled' WHERE id=? AND guest_id=? AND status='pending'`, aid(req.params.id), req.user.id)).changes) return fail(res, 404, 'Not found');
+  res.json({ ok: true });
+});
+
+// ---------- monthly feedback ----------
+r.get('/feedback', async (req, res) => {
+  res.json({ month: today().slice(0, 7), items: await q('SELECT * FROM feedback WHERE guest_id=? ORDER BY month DESC LIMIT 12', req.user.id) });
+});
+r.post('/feedback', async (req, res) => {
+  const t = await activeTenancy(req.user.id);
+  if (!t) return fail(res, 400, 'No active stay');
+  const b = req.body || {}, star = (v) => (+v >= 1 && +v <= 5 ? Math.round(+v) : null);
+  if (!star(b.overall)) return fail(res, 400, 'Give an overall rating (1–5 stars)');
+  await run(`INSERT INTO feedback (guest_id,property_id,month,overall,food,cleanliness,staff,wifi,comment) VALUES (?,?,?,?,?,?,?,?,?)
+    ON CONFLICT (guest_id, month) DO UPDATE SET overall=excluded.overall, food=excluded.food, cleanliness=excluded.cleanliness, staff=excluded.staff, wifi=excluded.wifi, comment=excluded.comment`,
+    req.user.id, t.property_id, today().slice(0, 7), star(b.overall), star(b.food), star(b.cleanliness), star(b.staff), star(b.wifi), String(b.comment || '').slice(0, 1000));
   res.json({ ok: true });
 });
 

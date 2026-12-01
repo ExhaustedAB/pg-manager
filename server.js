@@ -13,10 +13,13 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/api', require('./routes/common'));
 app.use('/api/owner', require('./routes/owner'));
+app.use('/api/owner', require('./routes/owner2'));
+app.use('/api/public', require('./routes/public'));
 app.use('/api/guest', require('./routes/guest'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'File is too large' });
+  if (err.status >= 400 && err.status < 500 && err.message) return res.status(err.status).json({ error: err.message });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong' });
 });
