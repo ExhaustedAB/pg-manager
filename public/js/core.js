@@ -5,8 +5,10 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const inr = (n) => (n < 0 ? '−' : '') + '₹' + Math.abs(Number(n || 0)).toLocaleString('en-IN');
 const monthName = (m) => m ? new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'long', year: 'numeric' }) : '';
 const monthShort = (m) => new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' });
-const fmtDate = (d) => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d.replace(' ', 'T') + (d.length > 10 && !d.includes('T') ? 'Z' : '')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-const fmtTime = (d) => d ? new Date(d.replace(' ', 'T')).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+// server timestamps are UTC "YYYY-MM-DD HH:MM:SS"; plain dates are "YYYY-MM-DD"
+const parseTs = (d) => d.length === 10 ? new Date(d + 'T00:00:00') : new Date(d.replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(d) ? '' : 'Z'));
+const fmtDate = (d) => d ? parseTs(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const fmtTime = (d) => d ? parseTs(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const ymd = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const today = () => ymd();
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
@@ -159,7 +161,7 @@ async function notificationsPage() {
   if (items.some(n => !n.read_at)) { await api('/notifications/read', { body: {} }); unread = 0; }
   shell(`<div class="topbar"><h1>Notifications</h1></div>
     <div class="card">${items.length ? items.map(n => `<a class="notif ${n.read_at ? '' : 'unread'}" href="${esc(n.link || '#/')}">
-      <b>${esc(n.title)}</b>${n.body ? `<div>${esc(n.body)}</div>` : ''}<div class="muted">${fmtTime(n.created_at + 'Z')}</div></a>`).join('') : empty('No notifications yet.')}</div>
+      <b>${esc(n.title)}</b>${n.body ? `<div>${esc(n.body)}</div>` : ''}<div class="muted">${fmtTime(n.created_at)}</div></a>`).join('') : empty('No notifications yet.')}</div>
     <p class="muted">Channels: in-app${Object.entries(state.config.channels).filter(([k, v]) => v && k !== 'inApp').map(([k]) => ', ' + k).join('')}.</p>`);
 }
 
@@ -207,7 +209,7 @@ function agreementHtml(t) {
       <li><b>Identity.</b> The Licensee will provide valid government ID for police verification as required by law.</li>
     </ol>
     <div class="sign">${t.agreement_accepted_at
-      ? `✅ Electronically accepted by <b>${esc(t.agreement_signed_name)}</b> on ${fmtTime(t.agreement_accepted_at + 'Z')}${t.agreement_ip ? ` from IP ${esc(t.agreement_ip)}` : ''}.`
+      ? `✅ Electronically accepted by <b>${esc(t.agreement_signed_name)}</b> on ${fmtTime(t.agreement_accepted_at)}${t.agreement_ip ? ` from IP ${esc(t.agreement_ip)}` : ''}.`
       : '⏳ Not yet accepted by the Licensee.'}</div>
   </article>`;
 }

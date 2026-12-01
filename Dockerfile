@@ -4,8 +4,9 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY . .
-# Mount a persistent volume here; the database and uploaded ID documents are stored in it.
-ENV DATA_DIR=/data PORT=3000
+# With DATABASE_URL set, all data (including ID documents) lives in Postgres and /data is unused.
+# Without it, a local database is kept in /data — mount a persistent volume there.
+ENV DATA_DIR=/data PORT=3000 TZ=Asia/Kolkata
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000

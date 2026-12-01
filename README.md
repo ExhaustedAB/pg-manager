@@ -11,13 +11,15 @@ npm start          # http://localhost:3000
 npm test           # 15 API tests on a throwaway database
 ```
 
-Requires Node.js 22.13+ (uses the built-in `node:sqlite`; data lives in `pg.db`, uploaded ID documents in `uploads/`).
+Requires Node.js 20+. Data is stored in PostgreSQL: set `DATABASE_URL` to use a real server; without it a built-in Postgres (PGlite) keeps data in the `pgdata/` folder, so nothing needs installing. Uploaded ID documents are stored in the database too.
 
 Demo logins (created on first run on your own computer only; production starts empty — set `SEED_DEMO=true` to get demo data there, or `SEED_DEMO=false` to start empty locally):
 - Owner: `owner@demo.com` / `owner123`
 - Guests: `guest@demo.com`, `arjun@demo.com`, `karan@demo.com`, … / `guest123`
 
-Delete `pg.db` to reset the demo data.
+Delete the `pgdata/` folder to reset the demo data.
+
+Run the tests against a real Postgres server with `TEST_DATABASE_URL=postgres://…/pgm_test npm test` (the database name must contain "test" — it is wiped).
 
 ## Features
 
@@ -68,7 +70,7 @@ Load a `.env` file with: `node --env-file=.env server.js`
 
 ```
 server.js            Express app wiring
-db.js                SQLite schema + password hashing
+db.js                Postgres schema, query layer (pg or PGlite) + password hashing
 lib/billing.js       Invoices, charges, electricity, late fees, reminders
 lib/notify.js        In-app + email/SMS/WhatsApp notifications
 lib/payments.js      Razorpay orders and signature checks
@@ -84,32 +86,33 @@ test/api.test.js     API tests
 
 ## Deploying
 
-The app needs **a persistent disk**: the database and guests' ID documents are files. Without one, every redeploy wipes all data.
+All data, including guests' ID documents, lives in PostgreSQL, so the app itself keeps nothing on disk and can run on free hosting.
 
-### Render (one click, uses `render.yaml`)
-1. Push this repo to GitHub.
-2. In Render: **New → Blueprint**, pick the repo, click **Apply**.
-   It creates a Docker web service with a 1 GB disk at `/data` (disks need a paid instance).
-3. Open the `*.onrender.com` URL, click **Register as owner**, and set up your property.
-4. Optional: add Razorpay / SMTP keys under the service's **Environment** tab.
+### Free: Render + Neon (what this repo is set up for)
+1. **Database** — sign up at [neon.tech](https://neon.tech) (free), create a project (region: Singapore / Mumbai if offered),
+   and copy the connection string from **Connect** (starts with `postgres://`, ends with `?sslmode=require`).
+2. **App** — in Render: **New → Blueprint**, pick this repo, **Apply**. (Or for an existing service: **Environment → Add variable**.)
+3. Add the environment variable **`DATABASE_URL`** = the Neon connection string, and save. Render redeploys; the tables are created automatically.
+4. Open the `*.onrender.com` link and click **Register as owner**.
+5. **Keep it awake (recommended)** — free Render apps sleep after ~15 idle minutes and take ~50 s to wake. Create a free monitor at
+   [cron-job.org](https://cron-job.org) or [UptimeRobot](https://uptimerobot.com) that opens `https://YOUR-APP.onrender.com/api/health`
+   every 10 minutes. This also lets auto-billing, late fees and reminders run on time (missed reminders are caught up on wake either way).
 
-### Railway
-1. **New project → Deploy from GitHub repo** (it uses the `Dockerfile`).
-2. Service → **Settings → Volumes → Add volume**, mount path `/data`.
-3. **Variables**: `SEED_DEMO=false`, `TRUST_PROXY=1`. Then **Settings → Networking → Generate domain**.
+Free-tier limits to keep in mind: Neon's free storage is enough for many properties, but thousands of large ID scans will eventually fill it.
 
-### Any VPS with Docker
+### Paid / other hosts
+Any host that runs Docker works. Set `DATABASE_URL` to any PostgreSQL (Neon, Supabase, Render Postgres, your own).
+Without `DATABASE_URL` the app keeps a local database in `DATA_DIR` (`/data` in Docker) — then a persistent disk/volume must be mounted there.
+
 ```bash
 docker build -t pg-manager .
-docker run -d --restart unless-stopped -p 3000:3000 -v pg-data:/data -e SEED_DEMO=false pg-manager
+docker run -d --restart unless-stopped -p 3000:3000 -e DATABASE_URL=postgres://… pg-manager
 ```
-Put it behind HTTPS (Caddy or nginx + Let's Encrypt). HTTPS is required for installing the phone app and for Razorpay.
 
-**Settings for production:** the Docker image starts with no demo accounts (their passwords are public in this README). Set `TRUST_PROXY=1` when running behind a hosting proxy.
-**Backups:** copy `/data` (the `pg.db*` files and `uploads/`) regularly. Health check: `GET /api/health`.
+**Production settings:** the Docker image runs with `NODE_ENV=production` and `TZ=Asia/Kolkata`, and never creates the demo accounts
+(their passwords are public in this README) unless `SEED_DEMO=true`. Set `TRUST_PROXY=1` behind a hosting proxy.
+**Backups:** Neon keeps point-in-time history; for other Postgres use `pg_dump`. Health check: `GET /api/health`.
 
 ## Not done yet
 
-- **Postgres / multiple servers.** SQLite comfortably handles one server with many properties and thousands of guests.
-  Moving to Postgres is only needed to run several app servers at once; it means making every query async and is best done when that need is real.
 - Native Android/iOS store apps (the installable web app covers phones today).

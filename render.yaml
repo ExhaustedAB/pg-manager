@@ -1,19 +1,14 @@
-# One-click deploy on Render: Dashboard → New → Blueprint → pick this repository.
+# Render Blueprint (Dashboard → New → Blueprint → pick this repository).
+# Free plan: all data lives in an external Postgres database (e.g. Neon's free tier), set as DATABASE_URL.
 services:
   - type: web
     name: pg-manager
     runtime: docker
-    plan: starter            # persistent disks need a paid instance; on the free plan data is wiped on every redeploy
+    plan: free
     healthCheckPath: /api/health
-    disk:
-      name: data
-      mountPath: /data
-      sizeGB: 1
     envVars:
-      - key: DATA_DIR
-        value: /data
-      - key: SEED_DEMO
-        value: "false"       # set to "true" only for a public demo (the demo passwords are in the README)
+      - key: DATABASE_URL      # paste your Neon / Supabase / any Postgres connection string in the dashboard
+        sync: false
       - key: TRUST_PROXY
         value: "1"
       - key: RAZORPAY_KEY_ID

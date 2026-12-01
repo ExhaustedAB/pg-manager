@@ -1,6 +1,6 @@
 // Service worker: caches the app shell so it opens instantly and works on flaky connections.
 // API calls always go to the network (data must be fresh).
-const CACHE = 'pgm-v2';
+const CACHE = 'pgm-v3';
 const SHELL = ['/', '/index.html', '/styles.css', '/js/core.js', '/js/owner.js', '/js/guest.js', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });

@@ -1,6 +1,6 @@
 const express = require('express');
 const path = require('path');
-require('./db');
+const { init, db } = require('./db');
 const { seed } = require('./lib/seed');
 const scheduler = require('./lib/scheduler');
 
@@ -20,15 +20,21 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'Something went wrong' });
 });
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/{*path}', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-if (require.main === module) {
+async function main() {
+  await init();
+  console.log(`[db] using ${db.kind() === 'postgres' ? 'PostgreSQL (DATABASE_URL)' : 'local PGlite database'}`);
   // Demo data (with the public demo passwords) is created only on a local machine, or when SEED_DEMO=true.
   // In production (NODE_ENV=production, set by the Dockerfile) it is off unless explicitly asked for.
   const demo = process.env.SEED_DEMO ? process.env.SEED_DEMO === 'true' : process.env.NODE_ENV !== 'production';
-  if (demo) seed();
+  if (demo) await seed();
   scheduler.start();
   const PORT = process.env.PORT || 3000;
-  app.listen(PORT, () => console.log(`PG Manager running at http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => console.log(`PG Manager running at http://localhost:${PORT}`));
+  const stop = () => server.close(async () => { await db.close(); process.exit(0); });
+  process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
+
+if (require.main === module) main().catch((e) => { console.error('Failed to start:', e.message); process.exit(1); });
 module.exports = app;

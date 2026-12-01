@@ -6,3 +6,4 @@ uploads/
 *.db-shm
 demo/*.webm
 *.zip
+pgdata/
