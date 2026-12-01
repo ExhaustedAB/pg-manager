@@ -33,6 +33,10 @@ async function connect() {
       close: () => pool.end(),
     };
   } else {
+    if (process.env.NODE_ENV === 'production') {
+      console.warn('[db] DATABASE_URL is not set — using the built-in database. It needs ~500 MB of RAM and a persistent disk,\n' +
+        '     so it will NOT work on free hosting (e.g. Render free). Set DATABASE_URL to a Postgres connection string (e.g. Neon).');
+    }
     const { PGlite } = require('@electric-sql/pglite');
     const dir = process.env.DB_PATH || path.join(require('./lib/paths').DATA_DIR, 'pgdata');
     const lite = new PGlite(dir === 'memory' ? undefined : dir);
