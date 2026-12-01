@@ -405,3 +405,40 @@ test('accountant export: CSV of bills, payments and expenses with formula inject
   const [, other] = await (async () => { const r = await fetch(`${base}/owner/export/expenses`, { headers: { Authorization: 'Bearer ' + o2 } }); return [r, await r.text()]; })();
   assert.equal(other.trim().split('\r\n').length, 1);   // header only
 });
+
+test('sample data: loads into a real account, guest login works, removal leaves the owner\'s own data intact', async () => {
+  await call('POST', '/register', null, { name: 'Real Owner', email: 'real-owner@x.com', password: 'secret12' });
+  const o = await login('real-owner@x.com', 'secret12');
+  const own = await call('POST', '/owner/properties', o, { name: 'My Real PG' });
+  const ownRoom = await call('POST', `/owner/properties/${own.body.id}/rooms`, o, { room_no: 'A1', capacity: 1, rent: 5000 });
+  await call('POST', '/owner/guests', o, { name: 'Real Guest', email: 'real-guest@x.com', room_id: ownRoom.body.id, start_date: today() });
+  assert.equal((await call('GET', '/owner/sample', o)).body.loaded, false);
+  const r = await call('POST', '/owner/sample', o, {});
+  assert.equal(r.status, 200);
+  assert.match(r.body.guest_login.email, /@example\.com$/);
+  assert.equal((await call('POST', '/owner/sample', o, {})).status, 400);                   // only once
+  const d = (await call('GET', '/owner/dashboard', o)).body;
+  assert.equal(d.properties, 2); assert.equal(d.occupied, 11); assert.ok(d.collected > 0); assert.ok(d.newLeads >= 3);
+  const sg = await login(r.body.guest_login.email, r.body.guest_login.password);
+  assert.equal((await call('GET', '/guest/home', sg)).body.tenancy.property_name, 'Green Valley PG (sample)');
+  assert.ok((await call('GET', '/owner/reports', o)).body.series.at(-2).income > 0);
+  // other owners are unaffected; team members cannot load or remove samples
+  assert.equal((await call('GET', '/owner/sample', await login('owner@demo.com', 'owner123'))).body.loaded, false);
+  const staffList = (await call('GET', '/owner/staff', o)).body;
+  const tm = await call('POST', `/owner/team/${staffList[0].id}`, o, { email: 'sample-mgr@x.com', permissions: ['guests', 'billing'] });
+  const mgr = await login('sample-mgr@x.com', tm.body.tempPassword);
+  assert.equal((await call('DELETE', '/owner/sample', mgr)).status, 403);
+  // remove
+  assert.equal((await call('DELETE', '/owner/sample', o)).status, 200);
+  const after = (await call('GET', '/owner/dashboard', o)).body;
+  assert.equal(after.properties, 1); assert.equal(after.occupied, 1); assert.equal(after.newLeads, 0); assert.equal(after.openTasks, 0);
+  assert.equal((await call('GET', '/owner/guests', o)).body.map(g => g.name).join(), 'Real Guest');
+  assert.equal((await call('GET', '/owner/staff', o)).body.length, 0);
+  assert.equal((await call('GET', '/owner/expenses', o)).body.length, 0);
+  assert.equal((await call('POST', '/login', null, r.body.guest_login)).status, 401);     // sample guests deleted
+  assert.equal((await call('POST', '/login', null, { email: 'sample-mgr@x.com', password: tm.body.tempPassword })).status, 401);
+  assert.equal((await one(`SELECT COUNT(*) c FROM users WHERE email LIKE '%@example.com'`)).c, 0);
+  assert.equal((await call('DELETE', '/owner/sample', o)).status, 404);
+  // can be loaded again after removal
+  assert.equal((await call('POST', '/owner/sample', o, {})).status, 200);
+});

@@ -203,9 +203,11 @@ function brandingCard() {
     <div class="field"><label>Business name</label><input name="brand_name" placeholder="e.g. Sunrise Living" maxlength="60"></div>
     <div class="field"><label>Brand colour</label><input name="brand_color" type="color" value="#2f6fed" class="auto"></div>
     <div class="field"><label>Logo (square works best)</label><div class="row"><img id="logoPrev" class="logo-prev" alt="" hidden><input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></div></div>
-    <div class="error" hidden></div><div class="row"><button class="btn primary">Save brand</button><button type="button" class="btn" id="resetBrand">Use default</button></div></form></div>`;
+    <div class="error" hidden></div><div class="row"><button class="btn primary">Save brand</button><button type="button" class="btn" id="resetBrand">Use default</button></div></form></div>
+    <div class="card" id="samplecard"><h2>Sample data</h2><div class="muted">Loading…</div></div>`;
 }
 async function wireBranding() {
+  wireSample();
   const f = $('#brandf'); if (!f) return;
   const b = await api('/owner/branding');
   f.brand_name.value = b.brand_name || ''; f.brand_color.value = b.brand_color || '#2f6fed';
@@ -242,4 +244,34 @@ async function exportFile(kind) {
   a.href = URL.createObjectURL(await res.blob());
   a.download = (res.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || `${kind}.csv`;
   a.click();
+}
+
+// ===================== sample data =====================
+async function wireSample() {
+  const el = $('#samplecard'); if (!el) return;
+  const { loaded } = await api('/owner/sample');
+  el.innerHTML = loaded
+    ? `<h2>Sample data</h2><p>A sample property <b>Green Valley PG (sample)</b> is in your account to explore.</p>
+       <p class="muted small">Removing it deletes that property and everything in it — its rooms, sample guests, bills, staff, expenses, leads and tasks. Your own properties are not touched.</p>
+       <button class="btn danger" onclick="removeSampleData()">Remove sample data</button>`
+    : `<h2>Sample data</h2><p class="muted">Fill your account with a realistic sample PG — 10 guests, 6 months of bills, staff, expenses, leads, tasks and feedback — to try every feature. Remove it in one click when you're done.</p>
+       <button class="btn primary" onclick="loadSampleData()">Load sample data</button>`;
+}
+async function loadSampleData() {
+  const btn = event?.target; if (btn) { btn.disabled = true; btn.textContent = 'Loading… (about 10 seconds)'; }
+  try {
+    const r = await api('/owner/sample', { body: {} });
+    await getProps();
+    if (location.hash !== '#/' && location.hash !== '') { history.replaceState(null, '', location.pathname + '#/'); }
+    await render();                       // dashboard behind the message already shows the sample PG
+    modal('Sample data loaded ✅', `<p><b>Green Valley PG (sample)</b> is ready, with rooms, guests, six months of bills, staff, leads and tasks.</p>
+      <p>To see the <b>guest app</b>, log out and log in as a sample guest:</p>
+      <div class="creds">Email: <b>${esc(r.guest_login.email)}</b><br>Password: <b>${esc(r.guest_login.password)}</b></div>
+      <p class="muted small">Note this password down — it is shown only once. Remove everything later from Account → Sample data.</p>`, { submit: 'Explore', onSubmit: async () => {} });
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Load sample data'; } }
+}
+async function removeSampleData() {
+  if (!confirm('Remove the sample property and everything in it? Your own properties are not affected.')) return;
+  await api('/owner/sample', { method: 'DELETE' });
+  toast('Sample data removed'); render();
 }

@@ -15,7 +15,8 @@ ROUTES.owner['/'] = async () => {
   const occPct = d.beds ? Math.round(d.occupied / d.beds * 100) : 0;
   const open = complaints.filter(c => c.status !== 'resolved').slice(0, 4);
   shell(`<div class="topbar"><div><h1>Dashboard</h1><div class="muted">${monthName(d.month)}</div></div></div>
-    ${d.properties === 0 ? `<div class="card"><h2>Welcome! 👋</h2><p>Start by adding your first property, then rooms and guests.</p><a class="btn primary" href="#/properties">Add a property</a></div>` : ''}
+    ${d.properties === 0 ? `<div class="card"><h2>Welcome! 👋</h2><p>Start by adding your first property, then rooms and guests — or load a sample PG to explore every feature first.</p>
+      <div class="row"><a class="btn primary" href="#/properties">Add a property</a>${isOwner() ? '<button class="btn" onclick="loadSampleData()">Load sample data</button>' : ''}</div></div>` : ''}
     <div class="grid">
       <a class="card stat link" href="#/properties"><div class="label">Occupancy</div><div class="value">${occPct}%</div><div class="sub">${d.occupied} of ${d.beds} beds · ${d.vacant} vacant</div></a>
       ${d.showMoney ? `<a class="card stat link" href="#/rent"><div class="label">Collected this month</div><div class="value">${inr(d.collected)}</div><div class="sub">${inr(d.pending)} still pending</div></a>

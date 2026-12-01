@@ -276,4 +276,10 @@ r.get('/export/:kind', async (req, res) => {
   fail(res, 404, 'Unknown export');
 });
 
+// ===================== sample data (owner only: unknown paths default to owner-only in ownerGuard) =====================
+const sample = require('../lib/seed');
+r.get('/sample', async (req, res) => res.json({ loaded: await sample.hasSample(req.ownerId) }));
+r.post('/sample', async (req, res) => res.json(await sample.loadSample(req.ownerId)));
+r.delete('/sample', async (req, res) => res.json(await sample.removeSample(req.ownerId)));
+
 module.exports = r;
