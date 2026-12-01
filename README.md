@@ -13,7 +13,7 @@ npm test           # 15 API tests on a throwaway database
 
 Requires Node.js 22.13+ (uses the built-in `node:sqlite`; data lives in `pg.db`, uploaded ID documents in `uploads/`).
 
-Demo logins (seeded on first run; set `SEED_DEMO=false` to start empty):
+Demo logins (created on first run on your own computer only; production starts empty — set `SEED_DEMO=true` to get demo data there, or `SEED_DEMO=false` to start empty locally):
 - Owner: `owner@demo.com` / `owner123`
 - Guests: `guest@demo.com`, `arjun@demo.com`, `karan@demo.com`, … / `guest123`
 
@@ -105,7 +105,7 @@ docker run -d --restart unless-stopped -p 3000:3000 -v pg-data:/data -e SEED_DEM
 ```
 Put it behind HTTPS (Caddy or nginx + Let's Encrypt). HTTPS is required for installing the phone app and for Razorpay.
 
-**Settings for production:** set `SEED_DEMO=false` (otherwise the public demo accounts are created), and `TRUST_PROXY=1` when running behind a hosting proxy.
+**Settings for production:** the Docker image starts with no demo accounts (their passwords are public in this README). Set `TRUST_PROXY=1` when running behind a hosting proxy.
 **Backups:** copy `/data` (the `pg.db*` files and `uploads/`) regularly. Health check: `GET /api/health`.
 
 ## Not done yet

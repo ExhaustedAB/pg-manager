@@ -23,7 +23,10 @@ app.use((err, req, res, next) => {
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 if (require.main === module) {
-  if (process.env.SEED_DEMO !== 'false') seed();
+  // Demo data (with the public demo passwords) is created only on a local machine, or when SEED_DEMO=true.
+  // In production (NODE_ENV=production, set by the Dockerfile) it is off unless explicitly asked for.
+  const demo = process.env.SEED_DEMO ? process.env.SEED_DEMO === 'true' : process.env.NODE_ENV !== 'production';
+  if (demo) seed();
   scheduler.start();
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => console.log(`PG Manager running at http://localhost:${PORT}`));
