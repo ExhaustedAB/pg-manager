@@ -8,10 +8,10 @@ ROUTES.guest['/'] = async () => {
     ${d.lastStay.deposit_refund != null ? `<br>Deposit settlement: <b>${d.lastStay.deposit_refund >= 0 ? 'refund ' + inr(d.lastStay.deposit_refund) : 'payable ' + inr(-d.lastStay.deposit_refund)}</b>` : ''}` : ''}<br><a href="#/rent">See past bills →</a>`)}</div>`);
   const t = d.tenancy, due = d.unpaid.filter(i => i.status === 'due'), total = due.reduce((s, i) => s + i.amount, 0);
   const todo = [];
-  if (!d.docsCount) todo.push(['📄 Upload your ID proof', '#/documents']);
-  if (!t.agreement_accepted_at) todo.push(['📝 Sign your rental agreement', '#/documents']);
+  if (!d.docsCount) todo.push(['file', 'Upload your ID proof', 'Needed for police verification', '#/documents']);
+  if (!t.agreement_accepted_at) todo.push(['check', 'Sign your rental agreement', 'Takes a minute — sign with your finger', '#/documents']);
   shell(`<div class="topbar"><div><h1>Hi, ${esc(state.user.name.split(' ')[0])} 👋</h1><div class="muted">${esc(t.property_name)} · Room ${esc(t.room_no)}</div></div></div>
-    ${todo.length ? `<div class="card todo">${todo.map(([l, h]) => `<a href="${h}">${l} →</a>`).join('')}</div>` : ''}
+    ${todo.length ? `<div class="card todo"><h2>To do</h2>${todo.map(([ic, l, sub, h]) => `<a class="li li-link" href="${h}"><span class="li-l"><span class="sic s-blue">${icon(ic)}</span><span><b>${l}</b><div class="muted small">${sub}</div></span></span><span class="chev">›</span></a>`).join('')}</div>` : ''}
     ${due.length ? `<div class="card due-card"><div class="row between"><div><div class="muted">Amount due (${due.length} bill${due.length > 1 ? 's' : ''})</div>
         <div class="big">${inr(total)}</div><div class="muted">Earliest due ${fmtDate(due[0].due_date)}${due[0].due_date < today() ? ' · <b class="bad-text">overdue</b>' : ''}</div></div>
         <a class="btn primary" href="#/rent">Pay now</a></div></div>`
@@ -79,7 +79,7 @@ async function payOnline(i) {
         render();
       },
     }).open();
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message, 'error'); }
 }
 function receipt(id) {
   const i = store.inv.find(x => x.id === id);
@@ -108,13 +108,13 @@ ROUTES.guest['/food'] = async () => {
 };
 async function toggleMeal(date, meal, skip, el) {
   try { await api('/guest/food/skip', { body: { date, meal, skip } }); el.closest('.meal').classList.toggle('skip', skip); toast(skip ? `Skipping ${meal}` : `${cap(meal)} back on`); }
-  catch (e) { el.checked = !el.checked; toast(e.message); }
+  catch (e) { el.checked = !el.checked; toast(e.message, 'error'); }
 }
 
 // ---------------- complaints ----------------
 ROUTES.guest['/complaints'] = async () => {
   const list = await api('/guest/complaints');
-  shell(`<div class="topbar"><h1>My complaints</h1><button class="btn primary" onclick="complaintForm()">+ New complaint</button></div>
+  shell(`<div class="topbar"><h1>My complaints</h1><button class="btn primary" onclick="complaintForm()">${icon('plus')} New complaint</button></div>
     ${list.length ? list.map(c => `<div class="card"><div class="row between"><div>${badge(c.status)} <b>${esc(c.category)}</b></div><span class="muted">${fmtDate(c.created_at)}</span></div>
       <p>${esc(c.description)}</p>${c.owner_note ? `<p class="reply"><b>Owner:</b> ${esc(c.owner_note)}</p>` : ''}
       ${c.status === 'resolved' ? (c.rating ? `<p class="small">Your rating: <span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5 - c.rating)}</span></p>`
@@ -130,7 +130,7 @@ function complaintForm() {
 // ---------------- visitors ----------------
 ROUTES.guest['/visitors'] = async () => {
   const list = await api('/guest/visitors');
-  shell(`<div class="topbar"><h1>My visitors</h1><button class="btn primary" onclick="visitorForm()">+ Add visitor</button></div>
+  shell(`<div class="topbar"><h1>My visitors</h1><button class="btn primary" onclick="visitorForm()">${icon('plus')} Add visitor</button></div>
     <div class="card">${list.length ? list.map(v => `<div class="li"><div><b>${esc(v.visitor_name)}</b> ${badge(v.status)}<div class="muted small">${v.purpose ? esc(v.purpose) + ' · ' : ''}${v.in_time ? 'Arrived ' + fmtTime(v.in_time) : 'Expected ' + fmtDate(v.expected_on)}${v.out_time ? ' · Left ' + fmtTime(v.out_time) : ''}</div></div>
       ${v.status === 'expected' ? `<button class="btn sm" onclick="cancelVisitor(${v.id})">Cancel</button>` : ''}</div>`).join('') : empty('No visitors yet.')}</div>`);
 };
@@ -149,7 +149,7 @@ ROUTES.guest['/documents'] = async () => {
   const agreement = t ? await api(`/agreement/${t.id}`) : null;
   store.agreement = agreement;
   shell(`<div class="topbar"><h1>Documents</h1></div>
-    <div class="card"><div class="row between"><h2>ID proof (KYC)</h2><button class="btn primary" onclick="uploadForm()">+ Upload</button></div>
+    <div class="card"><div class="row between"><h2>ID proof (KYC)</h2><button class="btn primary" onclick="uploadForm()">${icon('plus')} Upload</button></div>
       <p class="muted small">Required for police verification. JPG, PNG or PDF up to 5 MB. Only you and your PG owner can see these.</p>
       ${docs.items.length ? docs.items.map(d => `<div class="li"><div><b>${esc(d.doc_type)}</b> ${badge(d.status)}<div class="muted small">${esc(d.original_name)} · ${fmtDate(d.uploaded_at)}${d.note ? ` · <b>${esc(d.note)}</b>` : ''}</div></div>
         <div class="row"><button class="btn sm" onclick="openFile('/documents/${d.id}/file')">View</button>${d.status !== 'verified' ? `<button class="btn sm danger" onclick="deleteDoc(${d.id})">Delete</button>` : ''}</div></div>`).join('') : empty('No documents uploaded yet.')}
@@ -190,13 +190,13 @@ function uploadForm() {
       toast('Uploaded — your owner will verify it');
     } });
 }
-async function deleteDoc(id) { if (confirm('Delete this document?')) { await api(`/guest/documents/${id}`, { method: 'DELETE' }); render(); } }
+async function deleteDoc(id) { if (await confirmBox('Delete this document?', { ok: 'Delete', danger: true })) { await api(`/guest/documents/${id}`, { method: 'DELETE' }); render(); } }
 function giveNotice(days) {
   modal('Notice to vacate', `<div class="field"><label>Planned move-out date</label><input name="planned_exit_date" type="date" min="${addDays(today(), 1)}" value="${addDays(today(), days)}" required></div>
     <p class="muted small">Your notice period is ${days} days. Leaving earlier may affect your deposit refund as per the agreement.</p>`,
     { submit: 'Give notice', onSubmit: async (d) => { const r = await api('/guest/notice-to-vacate', { body: d }); toast(r.short ? 'Notice sent (shorter than notice period)' : 'Notice sent to owner'); } });
 }
-async function withdrawNotice() { if (confirm('Withdraw your move-out notice?')) { await api('/guest/notice-to-vacate', { method: 'DELETE' }); render(); } }
+async function withdrawNotice() { if (await confirmBox('Withdraw your move-out notice?', { ok: 'Withdraw notice' })) { await api('/guest/notice-to-vacate', { method: 'DELETE' }); render(); } }
 
 ROUTES.guest['/notices'] = async () => {
   const list = await api('/guest/notices');
@@ -213,7 +213,7 @@ function rateComplaint(id) {
 // ---------------- leave & outpass ----------------
 ROUTES.guest['/leave'] = async () => {
   const list = await api('/guest/outpasses');
-  shell(`<div class="topbar"><h1>Leave & outpass</h1><button class="btn primary" onclick="outpassForm()">+ New request</button></div>
+  shell(`<div class="topbar"><h1>Leave & outpass</h1><button class="btn primary" onclick="outpassForm()">${icon('plus')} New request</button></div>
     <p class="muted">Going home or staying out late? Ask here. When leave is approved, your meals for those days are cancelled automatically.</p>
     <div class="card">${list.length ? list.map(o => `<div class="li"><div><b>${o.kind === 'leave' ? '🧳 Leave' : '🌙 Outpass'}</b> ${badge(o.status === 'pending' ? 'awaiting' : o.status)}
         <div class="muted small">${fmtDate(o.from_date)}${o.to_date !== o.from_date ? ' → ' + fmtDate(o.to_date) : ''}${o.reason ? ' · ' + esc(o.reason) : ''}${o.owner_note ? ' · Owner: ' + esc(o.owner_note) : ''}</div></div>

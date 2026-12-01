@@ -14,14 +14,19 @@ ROUTES.owner['/'] = async () => {
     can('billing') ? api('/owner/invoices?status=pending_verification') : []]);
   const occPct = d.beds ? Math.round(d.occupied / d.beds * 100) : 0;
   const open = complaints.filter(c => c.status !== 'resolved').slice(0, 4);
-  shell(`<div class="topbar"><div><h1>Dashboard</h1><div class="muted">${monthName(d.month)}</div></div></div>
-    ${d.properties === 0 ? `<div class="card"><h2>Welcome! 👋</h2><p>Start by adding your first property, then rooms and guests — or load a sample PG to explore every feature first.</p>
+  const quick = [['#/guests', 'guestForm()', 'users', 'Add guest', 'guests'], ['#/rent?status=due', '', 'wallet', 'Collect rent', 'billing'],
+    ['', 'expenseForm()', 'receipt', 'Add expense', 'expenses'], ['', 'taskForm()', 'check', 'New task', 'tasks'], ['', 'noticeForm()', 'megaphone', 'Post notice', 'notices'],
+    ['', 'leadForm()', 'target', 'Add enquiry', 'leads']].filter(q => can(q[4]) && d.properties > 0);
+  shell(`<div class="topbar"><div><h1>${new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening'}, ${esc(state.user.name.split(' ')[0])}</h1><div class="muted">${monthName(d.month)} · ${d.properties} propert${d.properties === 1 ? 'y' : 'ies'}</div></div></div>
+    ${quick.length ? `<div class="quick">${quick.map(([h, fn, ic, l]) => fn ? `<button class="qa" onclick="quickAction('${fn}')">${icon(ic)}<span>${l}</span></button>` : `<a class="qa" href="${h}">${icon(ic)}<span>${l}</span></a>`).join('')}</div>` : ''}
+    ${d.properties === 0 ? `<div class="card welcome"><h2>Welcome to PG Manager 👋</h2><p>Start by adding your first property, then rooms and guests — or load a sample PG to explore every feature first.</p>
       <div class="row"><a class="btn primary" href="#/properties">Add a property</a>${isOwner() ? '<button class="btn" onclick="loadSampleData()">Load sample data</button>' : ''}</div></div>` : ''}
     <div class="grid">
-      <a class="card stat link" href="#/properties"><div class="label">Occupancy</div><div class="value">${occPct}%</div><div class="sub">${d.occupied} of ${d.beds} beds · ${d.vacant} vacant</div></a>
-      ${d.showMoney ? `<a class="card stat link" href="#/rent"><div class="label">Collected this month</div><div class="value">${inr(d.collected)}</div><div class="sub">${inr(d.pending)} still pending</div></a>
-      <a class="card stat link" href="#/rent?status=overdue&month="><div class="label">Overdue</div><div class="value bad-text">${inr(d.overdue.amt)}</div><div class="sub">${d.overdue.c} bill(s)</div></a>
-      <a class="card stat link" href="#/reports"><div class="label">Profit this month</div><div class="value">${inr(d.collected - d.expenses)}</div><div class="sub">Expenses ${inr(d.expenses)}</div></a>` : ''}
+      <a class="card stat link" href="#/properties"><div class="label"><span class="sic s-blue">${icon('building')}</span>Occupancy</div><div class="value">${occPct}%</div>
+        <div class="meter" role="img" aria-label="${occPct}% occupied"><span style="width:${occPct}%"></span></div><div class="sub">${d.occupied} of ${d.beds} beds · ${d.vacant} vacant</div></a>
+      ${d.showMoney ? `<a class="card stat link" href="#/rent"><div class="label"><span class="sic s-green">${icon('wallet')}</span>Collected this month</div><div class="value">${inr(d.collected)}</div><div class="sub">${inr(d.pending)} still pending</div></a>
+      <a class="card stat link" href="#/rent?status=overdue&month="><div class="label"><span class="sic s-red">${icon('alert')}</span>Overdue</div><div class="value bad-text">${inr(d.overdue.amt)}</div><div class="sub">${d.overdue.c} bill(s)</div></a>
+      <a class="card stat link" href="#/reports"><div class="label"><span class="sic s-violet">${icon('chart')}</span>Profit this month</div><div class="value">${inr(d.collected - d.expenses)}</div><div class="sub">Expenses ${inr(d.expenses)}</div></a>` : ''}
     </div>
     <div class="grid wide">
       ${can('billing') ? `<div class="card"><h2>Payments to verify (${toVerify.length})</h2>
@@ -34,22 +39,22 @@ ROUTES.owner['/'] = async () => {
       <div class="card"><h2>Tomorrow's meals</h2><div class="muted">${fmtDate(d.tomorrow)}</div>
         <div class="meals">${MEALS.map(m => `<div><div class="value">${d.meals[m]}</div><div class="muted">${cap(m)}</div></div>`).join('')}</div><a href="#/food">Menu & attendance →</a></div>
       <div class="card"><h2>Needs attention</h2>
-        ${[['🎯 Open leads', '#/leads', d.newLeads, 'leads'], ['🧳 Leave / outpass requests', '#/gate', d.pendingOutpasses, 'gate'],
-           ['✅ Open tasks', '#/tasks', d.openTasks + (d.overdueTasks ? ` (${d.overdueTasks} overdue)` : ''), 'tasks'], ['📄 Documents to review', '#/documents', d.pendingDocs, 'documents'],
-           ['🚪 Visitors inside now', '#/gate?tab=visitors', d.visitorsIn, 'gate'], ['🗓️ Visitors expected today', '#/gate?tab=visitors', d.visitorsExpected, 'gate']]
-          .filter(x => can(x[3])).map(([l, h, n]) => `<div class="li"><span>${l}</span><a href="${h}"><b>${n}</b></a></div>`).join('')}
-        ${(can('guests') ? d.renewals : []).map(x => `<div class="li"><span>📝 ${esc(x.name)} (Room ${esc(x.room_no)}) agreement ends</span><b>${fmtDate(x.agreement_end)}</b></div>`).join('')}
+        ${[['target', 'Open leads', '#/leads', d.newLeads, 'leads'], ['luggage', 'Leave / outpass requests', '#/gate', d.pendingOutpasses, 'gate'],
+           ['check', 'Open tasks', '#/tasks', d.openTasks + (d.overdueTasks ? ` · ${d.overdueTasks} overdue` : ''), 'tasks'], ['file', 'Documents to review', '#/documents', d.pendingDocs, 'documents'],
+           ['door', 'Visitors inside now', '#/gate?tab=visitors', d.visitorsIn, 'gate'], ['users', 'Visitors expected today', '#/gate?tab=visitors', d.visitorsExpected, 'gate']]
+          .filter(x => can(x[4])).map(([ic, l, h, n]) => `<a class="li li-link" href="${h}"><span class="li-l">${icon(ic)}${l}</span><b class="${String(n) !== '0' ? 'pill-n' : 'muted'}">${n}</b></a>`).join('')}
+        ${(can('guests') ? d.renewals : []).map(x => `<a class="li li-link" href="#/guests"><span class="li-l">${icon('file')}${esc(x.name)} (Room ${esc(x.room_no)}) agreement ends</span><b>${fmtDate(x.agreement_end)}</b></a>`).join('')}
         ${d.leaving.map(l => `<div class="li"><span>📦 ${esc(l.name)} (Room ${esc(l.room_no)}) moving out</span><b>${fmtDate(l.planned_exit_date)}</b></div>`).join('')}
       </div>
     </div>`);
 };
 async function verifyPay(id) { await api(`/owner/invoices/${id}/mark-paid`, { body: {} }); toast('Payment confirmed'); render(); }
-async function rejectPay(id) { if (!confirm('Reject this payment claim? It will go back to "Due" and the guest is notified.')) return; await api(`/owner/invoices/${id}/reject`, { body: {} }); toast('Payment rejected'); render(); }
+async function rejectPay(id) { if (!await confirmBox('Reject this payment claim? It will go back to "Due" and the guest is notified.', { ok: 'Reject', danger: true })) return; await api(`/owner/invoices/${id}/reject`, { body: {} }); toast('Payment rejected'); render(); }
 
 // ===================== properties & rooms =====================
 ROUTES.owner['/properties'] = async () => {
   const props = await getProps();
-  shell(`<div class="topbar"><h1>Properties</h1><button class="btn primary" onclick="propertyForm()">+ Add property</button></div>
+  shell(`<div class="topbar"><h1>Properties</h1><button class="btn primary" onclick="propertyForm()">${icon('plus')} Add property</button></div>
     ${props.length ? `<div class="grid wide">${props.map(p => `<div class="card">
       <h2>${esc(p.name)}</h2><div class="muted">${esc(p.address)}${p.city ? ', ' + esc(p.city) : ''}</div>
       <p>${p.rooms} rooms · ${p.beds} beds · <b>${p.occupied}</b> occupied</p>
@@ -95,7 +100,7 @@ ROUTES.owner['/properties/(\\d+)'] = async (id) => {
   if (!p) return shell(`<div class="card">${empty('Property not found')}</div>`);
   store.rooms = rooms;
   shell(`<div class="topbar"><div><a href="#/properties">← Properties</a><h1>${esc(p.name)}</h1><div class="muted">${p.beds - p.occupied} of ${p.beds} beds vacant</div></div>
-      <div class="row"><button class="btn" onclick="guestForm(${p.id})">+ Add guest</button><button class="btn primary" onclick="roomForm(${p.id})">+ Add room</button></div></div>
+      <div class="row"><button class="btn" onclick="guestForm(${p.id})">+ Add guest</button><button class="btn primary" onclick="roomForm(${p.id})">${icon('plus')} Add room</button></div></div>
     ${rooms.length ? `<div class="grid">${rooms.map(r => `<div class="room">
         <div class="row between"><h3>Room ${esc(r.room_no)}</h3><span class="badge info">${esc(r.room_type)}</span></div>
         <div class="muted">${inr(r.rent)}/bed · ${r.capacity}-sharing</div>
@@ -115,7 +120,7 @@ function roomForm(propId, roomId) {
     <div class="field"><label>Type</label><select name="room_type">${['Non-AC', 'AC', 'Deluxe'].map(t => `<option ${r.room_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`,
     { onSubmit: (d) => r.id ? api(`/owner/rooms/${r.id}`, { method: 'PUT', body: d }) : api(`/owner/properties/${propId}/rooms`, { body: d }) });
 }
-async function deleteRoom(id) { if (!confirm('Delete this room?')) return; try { await api(`/owner/rooms/${id}`, { method: 'DELETE' }); render(); } catch (e) { toast(e.message); } }
+async function deleteRoom(id) { if (!await confirmBox('Delete this room?', { ok: 'Delete', danger: true })) return; try { await api(`/owner/rooms/${id}`, { method: 'DELETE' }); render(); } catch (e) { toast(e.message, 'error'); } }
 
 // ===================== guests =====================
 async function guestForm(propId, roomId, lead = null) {
@@ -156,9 +161,10 @@ ROUTES.owner['/guests'] = async () => {
   store.guests = list;
   const show = params().get('show') || 'active';
   const rows = list.filter(g => show === 'all' || g.status === show);
-  shell(`<div class="topbar"><h1>Guests</h1><div class="row">
+  shell(`<div class="topbar"><div><h1>Guests</h1><div class="muted">${list.filter(g => g.status === 'active').length} staying now</div></div><div class="row">
       <select onchange="location.hash='#/guests?show='+this.value" class="auto">${[['active', 'Current guests'], ['ended', 'Moved out'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${v === show ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <button class="btn primary" onclick="guestForm()">+ Add guest</button></div></div>
+      <button class="btn primary" onclick="guestForm()">${icon('plus')} Add guest</button></div></div>
+    ${rows.length > 4 ? `<div class="toolbar">${filterBox('Search name, phone, room…', '.main tbody tr')}</div>` : ''}
     <div class="card table-wrap">${rows.length ? `<table><thead><tr><th>Guest</th><th>Room</th><th>Rent</th><th>Dues</th><th>KYC / Agreement</th><th>Status</th><th></th></tr></thead><tbody>
       ${rows.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted">${esc(g.phone)}<br>${esc(g.email)}</div></td>
         <td>${esc(g.room_no)}<div class="muted">${esc(g.property_name)}</div></td>
@@ -260,7 +266,8 @@ ROUTES.owner['/rent'] = async () => {
       <input type="month" value="${month}" class="auto" onchange="${nav('this.value', `'${status}'`)}">
       <select class="auto" onchange="${nav(`'${month}'`, 'this.value')}">${[['', 'All'], ['due', 'Due'], ['overdue', 'Overdue'], ['pending_verification', 'Verifying'], ['paid', 'Paid']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${month ? '' : '<span class="badge info">All months</span>'}
-      <span class="muted">Collected <b>${inr(paid)}</b> of ${inr(total)}</span></div>
+      <span class="muted">Collected <b>${inr(paid)}</b> of ${inr(total)}</span>
+      ${list.length > 4 ? filterBox('Search guest or room…', '.main tbody tr') : ''}</div>
     <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Guest</th><th>Bill</th><th>Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
       ${list.map(i => `<tr><td><b>${esc(i.guest_name)}</b><div class="muted">Room ${esc(i.room_no)} · ${esc(i.property_name)}</div></td>
         <td>${monthName(i.month)}${i.is_rent ? '' : ' <span class="badge info">Extra</span>'}
@@ -283,7 +290,7 @@ function markPaid(id) {
     <div class="field"><label>Reference (optional)</label><input name="payment_ref"></div>`,
     { submit: 'Mark as paid', onSubmit: (d) => api(`/owner/invoices/${id}/mark-paid`, { body: d }) });
 }
-async function removeItem(id) { if (!confirm('Remove this charge from the bill? (A removed late fee will not be re-added.)')) return; await api(`/owner/invoice-items/${id}`, { method: 'DELETE' }); render(); }
+async function removeItem(id) { if (!await confirmBox('Remove this charge from the bill? (A removed late fee will not be re-added.)', { ok: 'Remove', danger: true })) return; await api(`/owner/invoice-items/${id}`, { method: 'DELETE' }); render(); }
 
 ROUTES.owner['/electricity'] = async () => {
   const props = await getProps();
@@ -352,7 +359,7 @@ ROUTES.owner['/documents'] = async () => {
 };
 async function reviewDoc(id, status) {
   let note = '';
-  if (status === 'rejected') { note = prompt('Reason for rejection (sent to the guest):', 'Image is not clear, please upload again'); if (note === null) return; }
+  if (status === 'rejected') { note = await promptBox('Reject document', 'Reason (sent to the guest)', 'Image is not clear, please upload again', { ok: 'Reject' }); if (note === null) return; }
   await api(`/owner/documents/${id}`, { method: 'PUT', body: { status, note } }); toast('Updated'); render();
 }
 
@@ -360,7 +367,7 @@ async function reviewDoc(id, status) {
 ROUTES.owner['/visitors'] = async () => {
   const [list, guests, props] = await Promise.all([api('/owner/visitors'), api('/owner/guests'), getProps()]);
   store.activeGuests = guests.filter(g => g.status === 'active');
-  shell(`<div class="topbar"><h1>Visitor log</h1><button class="btn primary" onclick="walkIn()">+ Log walk-in visitor</button></div>
+  shell(`<div class="topbar"><h1>Visitor log</h1><button class="btn primary" onclick="walkIn()">${icon('plus')} Log walk-in visitor</button></div>
     <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Visitor</th><th>Visiting</th><th>Date / time</th><th>Status</th><th></th></tr></thead><tbody>
       ${list.map(v => `<tr><td><b>${esc(v.visitor_name)}</b><div class="muted">${esc(v.phone)}${v.purpose ? ' · ' + esc(v.purpose) : ''}</div></td>
         <td>${v.guest_name ? `${esc(v.guest_name)}<div class="muted">Room ${esc(v.room_no || '—')}</div>` : '<span class="muted">—</span>'}</td>
@@ -408,7 +415,7 @@ ROUTES.owner['/staff'] = async () => {
   const [list, props] = await Promise.all([api('/owner/staff'), getProps()]);
   store.staff = list;
   const total = list.filter(s => s.active).reduce((a, s) => a + s.salary, 0);
-  shell(`<div class="topbar"><div><h1>Staff</h1><div class="muted">Monthly payroll ${inr(total)}</div></div><button class="btn primary" onclick="staffForm()">+ Add staff</button></div>
+  shell(`<div class="topbar"><div><h1>Staff</h1><div class="muted">Monthly payroll ${inr(total)}</div></div><button class="btn primary" onclick="staffForm()">${icon('plus')} Add staff</button></div>
     <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Name</th><th>Role</th><th>Property</th><th>Salary</th><th>${monthName(thisMonth())}</th>${isOwner() ? '<th>App login</th>' : ''}<th></th></tr></thead><tbody>
       ${list.map(s => `<tr class="${s.active ? '' : 'dim'}"><td><b>${esc(s.name)}</b><div class="muted">${s.phone ? `<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>` : ''}</div></td><td>${esc(s.role)}${s.active ? '' : ' <span class="badge info">Inactive</span>'}</td>
         <td>${esc(s.property_name || 'All')}</td><td>${inr(s.salary)}</td>
@@ -441,7 +448,7 @@ ROUTES.owner['/expenses'] = async () => {
   const [list] = await Promise.all([api(`/owner/expenses${month ? '?month=' + month : ''}`), getProps()]);
   const total = list.reduce((a, e) => a + e.amount, 0);
   const byCat = Object.entries(list.reduce((m, e) => (m[e.category] = (m[e.category] || 0) + e.amount, m), {})).sort((a, b) => b[1] - a[1]);
-  shell(`<div class="topbar"><h1>Expenses</h1><button class="btn primary" onclick="expenseForm()">+ Add expense</button></div>
+  shell(`<div class="topbar"><h1>Expenses</h1><button class="btn primary" onclick="expenseForm()">${icon('plus')} Add expense</button></div>
     <div class="card row"><input type="month" class="auto" value="${month}" onchange="location.hash='#/expenses?month='+this.value"><span>Total <b>${inr(total)}</b></span></div>
     ${byCat.length ? `<div class="card"><h2>By category</h2>${byCat.map(([c, a]) => `<div class="hbar"><span>${esc(c)}</span><div class="track"><div class="fill" style="width:${Math.max(2, a / byCat[0][1] * 100)}%"></div></div><b>${inr(a)}</b></div>`).join('')}</div>` : ''}
     <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Property</th><th>Amount</th><th></th></tr></thead><tbody>
@@ -457,7 +464,7 @@ function expenseForm() {
     <div class="field"><label>Note</label><input name="note" placeholder="e.g. Vegetables from market"></div>`,
     { onSubmit: (d) => api('/owner/expenses', { body: d }) });
 }
-async function deleteExpense(id) { if (confirm('Delete this expense?')) { await api(`/owner/expenses/${id}`, { method: 'DELETE' }); render(); } }
+async function deleteExpense(id) { if (await confirmBox('Delete this expense?', { ok: 'Delete', danger: true })) { await api(`/owner/expenses/${id}`, { method: 'DELETE' }); render(); } }
 
 // ===================== reports =====================
 ROUTES.owner['/reports'] = async () => {
@@ -509,7 +516,7 @@ function exportReport() {
 // ===================== notices =====================
 ROUTES.owner['/notices'] = async () => {
   const [list] = await Promise.all([api('/owner/notices'), getProps()]);
-  shell(`<div class="topbar"><h1>Notices</h1><button class="btn primary" onclick="noticeForm()">+ Post notice</button></div>
+  shell(`<div class="topbar"><h1>Notices</h1><button class="btn primary" onclick="noticeForm()">${icon('plus')} Post notice</button></div>
     <div class="card">${list.length ? list.map(n => `<div class="notice"><div class="row between"><b>${esc(n.title)}</b>
         <button class="btn sm danger" onclick="deleteNotice(${n.id})">Delete</button></div>
       <div class="pre">${esc(n.body)}</div><div class="muted">${esc(n.property_name)} · ${fmtDate(n.created_at)}</div></div>`).join('')
@@ -521,4 +528,4 @@ function noticeForm() {
     <div class="field"><label>Title</label><input name="title" required></div><div class="field"><label>Message</label><textarea name="body" required></textarea></div>`,
     { submit: 'Post & notify guests', onSubmit: (d) => api('/owner/notices', { body: d }) });
 }
-async function deleteNotice(id) { if (confirm('Delete this notice?')) { await api(`/owner/notices/${id}`, { method: 'DELETE' }); render(); } }
+async function deleteNotice(id) { if (await confirmBox('Delete this notice?', { ok: 'Delete', danger: true })) { await api(`/owner/notices/${id}`, { method: 'DELETE' }); render(); } }

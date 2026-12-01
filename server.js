@@ -32,6 +32,7 @@ async function main() {
   // In production (NODE_ENV=production, set by the Dockerfile) it is off unless explicitly asked for.
   const demo = process.env.SEED_DEMO ? process.env.SEED_DEMO === 'true' : process.env.NODE_ENV !== 'production';
   if (demo) await seed();
+  app.locals.demo = demo;   // the login page offers the demo accounts only when they exist
   scheduler.start();
   const PORT = process.env.PORT || 3000;
   const server = app.listen(PORT, () => console.log(`PG Manager running at http://localhost:${PORT}`));

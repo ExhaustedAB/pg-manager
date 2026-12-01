@@ -23,6 +23,10 @@ let state = { token: null, user: null, config: { razorpay: null, channels: {} } 
 try { state.token = localStorage.getItem('pg_token'); state.user = JSON.parse(localStorage.getItem('pg_user') || 'null'); } catch {}
 
 async function api(path, opts = {}) {
+  loading(+1);
+  try { return await apiCall(path, opts); } finally { loading(-1); }
+}
+async function apiCall(path, opts) {
   const res = await fetch('/api' + path, {
     method: opts.method || (opts.body ? 'POST' : 'GET'),
     headers: { 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) },
@@ -34,9 +38,12 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2800);
+function toast(msg, kind = 'ok') {
+  const t = $('#toast');
+  t.className = 'toast-' + kind;
+  t.innerHTML = icon(kind === 'error' ? 'alert' : kind === 'info' ? 'info' : 'checkcircle') + `<span>${esc(msg)}</span>`;
+  requestAnimationFrame(() => t.classList.add('show'));
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), kind === 'error' ? 4500 : 2800);
 }
 const formData = (form) => {
   const d = Object.fromEntries(new FormData(form).entries());
@@ -56,13 +63,13 @@ function badge(status) {
   const [cls, label] = map[status] || ['info', status];
   return `<span class="badge ${cls}">${label}</span>`;
 }
-const empty = (msg) => `<div class="empty">${msg}</div>`;
+const empty = (msg, ic = 'inbox') => `<div class="empty"><span class="empty-ic">${icon(ic)}</span><div>${msg}</div></div>`;
 
 // modal(title, html, { submit, onSubmit, wide, noFooter }) — onSubmit gets form data; throw to show an error
 function modal(title, bodyHtml, { submit = 'Save', onSubmit, wide = false, noFooter = false } = {}) {
   const root = $('#modal-root');
   root.innerHTML = `<div class="overlay"><form class="modal ${wide ? 'wide' : ''}" novalidate-off><div class="modal-head"><h2>${esc(title)}</h2>
-    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>${bodyHtml}
+    <button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>${bodyHtml}
     <div class="error" hidden></div>
     ${noFooter ? '' : `<div class="actions"><button type="button" class="btn" data-close>Cancel</button>${onSubmit ? `<button class="btn primary">${esc(submit)}</button>` : ''}</div>`}</form></div>`;
   const form = $('form', root), err = $('.error', root);
@@ -95,30 +102,45 @@ function logout() {
 }
 
 function authPage(mode = 'login') {
-  $('#app').innerHTML = `<div class="auth"><div class="card">
-    <h1>🏠 PG Manager</h1><p class="muted">Manage your PG, hostel or rental rooms — and give your guests their own app.</p>
-    <div class="tabs"><button class="btn ${mode === 'login' ? 'primary' : ''}" data-mode="login">Log in</button>
-      <button class="btn ${mode === 'register' ? 'primary' : ''}" data-mode="register">Register as owner</button></div>
-    <form id="authform">
-      ${mode === 'register' ? `<div class="field"><label>Full name</label><input name="name" required autocomplete="name"></div>
-        <div class="field"><label>Mobile number</label><input name="phone" inputmode="tel" autocomplete="tel"></div>` : ''}
-      <div class="field"><label>Email</label><input name="email" type="email" required autocomplete="email"></div>
-      <div class="field"><label>Password</label><input name="password" type="password" required minlength="6" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></div>
-      <div class="error" hidden></div>
-      <button class="btn primary block">${mode === 'login' ? 'Log in' : 'Create owner account'}</button>
-    </form>
-    ${mode === 'login' ? `<div class="demo"><b>Demo accounts</b><br>Owner: owner@demo.com / owner123<br>Guest: guest@demo.com / guest123
-      <div class="muted" style="margin-top:.35rem">Guests get their login from the PG owner.</div></div>` : ''}
-  </div></div>`;
+  const demo = state.config.demo && mode === 'login';
+  $('#app').innerHTML = `<div class="auth">
+    <section class="auth-hero">
+      <div class="auth-logo">${icon('home')} PG Manager</div>
+      <h1>Run your PG from your phone.</h1>
+      <p>Rent, bookings, food, complaints and staff in one place — and a simple app for every guest.</p>
+      <ul>${[['wallet', 'Automatic rent bills, reminders & late fees'], ['target', 'Enquiries and bookings from your own listing page'], ['users', 'Guest app for payments, meals, leave and complaints'], ['chart', 'Profit, dues and occupancy at a glance']]
+        .map(([i, t]) => `<li>${icon(i)}<span>${t}</span></li>`).join('')}</ul>
+    </section>
+    <section class="auth-form"><div class="card">
+      <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" class="${mode === 'login' ? 'on' : ''}" data-mode="login">Log in</button>
+        <button type="button" role="tab" aria-selected="${mode === 'register'}" class="${mode === 'register' ? 'on' : ''}" data-mode="register">New owner</button></div>
+      <h2>${mode === 'login' ? 'Welcome back' : 'Create your owner account'}</h2>
+      <p class="muted small">${mode === 'login' ? 'Owners, team members and guests all log in here.' : 'Free to start. Guests get their login from you.'}</p>
+      <form id="authform">
+        ${mode === 'register' ? `<div class="field"><label for="f-name">Full name</label><input id="f-name" name="name" required autocomplete="name"></div>
+          <div class="field"><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" inputmode="tel" autocomplete="tel"></div>` : ''}
+        <div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" required autocomplete="email"></div>
+        <div class="field"><label for="f-pw">Password</label><div class="pw"><input id="f-pw" name="password" type="password" required minlength="6" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}">
+          <button type="button" class="icon-btn" id="pwtoggle" aria-label="Show password">${icon('eye')}</button></div></div>
+        <div class="error" hidden></div>
+        <button class="btn primary block lg">${mode === 'login' ? 'Log in' : 'Create account'}</button>
+      </form>
+      ${demo ? `<div class="demo"><b>Try the demo</b>
+        <div class="row"><button type="button" class="btn sm" data-demo="owner@demo.com|owner123">Owner demo</button><button type="button" class="btn sm" data-demo="guest@demo.com|guest123">Guest demo</button></div></div>` : ''}
+    </div></section>
+  </div>`;
   $$('[data-mode]').forEach(b => b.onclick = () => authPage(b.dataset.mode));
+  $('#pwtoggle').onclick = () => { const i = $('#f-pw'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('#pwtoggle').setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
+  $$('[data-demo]').forEach(b => b.onclick = () => { const [e, p] = b.dataset.demo.split('|'); $('#f-email').value = e; $('#f-pw').value = p; $('#authform').requestSubmit(); });
   $('#authform').onsubmit = async (e) => {
     e.preventDefault();
+    const btn = $('#authform button.primary'); btn.disabled = true;
     const d = formData(e.target), err = $('.error');
     try {
       if (mode === 'register') await api('/register', { body: d });
       const r = await api('/login', { body: { email: d.email, password: d.password } });
       saveSession(r.token, r.user); try { Object.assign(state.user, await api('/me')); saveSession(state.token, state.user); } catch {} history.replaceState(null, '', location.pathname + '#/'); render();
-    } catch (ex) { err.hidden = false; err.textContent = ex.message; }
+    } catch (ex) { err.hidden = false; err.textContent = ex.message; btn.disabled = false; }
   };
 }
 
@@ -139,30 +161,51 @@ function applyBrand() {
   else { root.style.setProperty('--primary', ''); root.style.setProperty('--series-1', ''); }
   document.title = b?.brand_name || 'PG Manager';
 }
-const brandBlock = () => {
+const brandBlock = (logoOnly) => {
   const b = state.user.brand;
-  const logo = b?.has_logo ? `<img class="logo" src="/api/public/logo/${b.owner_id}" alt="">` : '🏠';
-  return `${logo} ${esc(b?.brand_name || 'PG Manager')}`;
+  const logo = b?.has_logo ? `<img class="logo" src="/api/public/logo/${b.owner_id}" alt="">` : `<span class="logo logo-ic">${icon('home')}</span>`;
+  return logoOnly ? logo : `${logo}<span>${esc(b?.brand_name || 'PG Manager')}</span>`;
 };
 
+const NAV_ICON = {
+  owner: { '#/': 'home', '#/properties': 'building', '#/guests': 'users', '#/leads': 'target', '#/rent': 'wallet', '#/complaints': 'wrench', '#/tasks': 'check',
+    '#/documents': 'file', '#/gate': 'door', '#/food': 'utensils', '#/staff': 'briefcase', '#/expenses': 'receipt', '#/reports': 'chart', '#/notices': 'megaphone', '#/account': 'settings' },
+  guest: { '#/': 'home', '#/rent': 'wallet', '#/food': 'utensils', '#/complaints': 'wrench', '#/leave': 'luggage', '#/visitors': 'door', '#/documents': 'file',
+    '#/feedback': 'star', '#/notices': 'megaphone', '#/account': 'settings' },
+};
+const NAV_GROUPS = { owner: [['', ['#/', '#/reports']], ['People', ['#/guests', '#/leads', '#/staff']], ['Money', ['#/rent', '#/expenses']],
+  ['Operations', ['#/properties', '#/complaints', '#/tasks', '#/gate', '#/food', '#/documents', '#/notices']]] };
+const TABS = { owner: ['#/', '#/guests', '#/rent', '#/tasks', '#/gate', '#/complaints'], guest: ['#/', '#/rent', '#/food', '#/complaints'] };
+
 function shell(content, { title } = {}) {
-  const role = state.user.role, nav = NAV[appRole()].filter(n => can(n[3]));
+  const role = state.user.role, ar = appRole(), nav = NAV[ar].filter(n => can(n[3]));
   const route = (location.hash.split('?')[0] || '#/').replace(/^#?$/, '#/');
-  const cur = nav.slice().reverse().find(([h]) => h === '#/' ? route === '#/' : route.startsWith(h))?.[0];
-  const curLabel = title || nav.find(([h]) => h === cur)?.[1] || '';
+  const cur = route === '#/notifications' ? route : nav.slice().reverse().find(([h]) => h === '#/' ? route === '#/' : route.startsWith(h))?.[0];
+  const curLabel = title || nav.find(([h]) => h === cur)?.[1] || (route === '#/notifications' ? 'Notifications' : '');
+  const link = ([h, l]) => `<a href="${h}" class="${h === cur ? 'active' : ''}" ${h === cur ? 'aria-current="page"' : ''}>${icon(NAV_ICON[ar][h] || 'dot')}<span>${l}</span></a>`;
+  const byHash = Object.fromEntries(nav.map(n => [n[0], n]));
+  const groups = NAV_GROUPS[ar]
+    ? NAV_GROUPS[ar].map(([g, hs]) => { const items = hs.filter(h => byHash[h]); return items.length ? `${g ? `<div class="nav-group">${g}</div>` : ''}${items.map(h => link(byHash[h])).join('')}` : ''; }).join('')
+    : nav.filter(n => n[0] !== '#/account').map(link).join('');
+  const tabs = TABS[ar].filter(h => byHash[h]).slice(0, 4);
+  const bell = `${icon('bell')}${unread ? `<span class="dot">${unread > 9 ? '9+' : unread}</span>` : ''}`;
   $('#app').innerHTML = `<div class="shell">
-    <header class="mobilebar"><button class="icon-btn" onclick="toggleDrawer(true)" aria-label="Menu">☰</button><b>${esc(curLabel)}</b>
-      <a class="icon-btn bell" href="#/notifications" aria-label="Notifications">🔔${unread ? `<span class="dot">${unread > 9 ? '9+' : unread}</span>` : ''}</a></header>
+    <header class="mobilebar"><span class="mb-brand">${brandBlock(true)}</span><b>${esc(curLabel)}</b>
+      <a class="icon-btn bell" href="#/notifications" aria-label="Notifications${unread ? ` (${unread} unread)` : ''}">${bell}</a></header>
     <div class="scrim" onclick="toggleDrawer(false)"></div>
-    <aside class="side">
+    <aside class="side" aria-label="Main menu">
       <div class="brand">${brandBlock()}<small>${role === 'owner' ? 'Owner' : role === 'staff' ? 'Team' : 'Guest'} · ${esc(state.user.name)}</small></div>
-      <nav class="nav">${nav.map(([h, l, i]) => `<a href="${h}" class="${h === cur ? 'active' : ''}"><span class="ni">${i}</span>${l}</a>`).join('')}
-        <a href="#/notifications" class="${route === '#/notifications' ? 'active' : ''}"><span class="ni">🔔</span>Notifications${unread ? ` <span class="count">${unread}</span>` : ''}</a></nav>
+      <nav class="nav">${groups}</nav>
       <div class="spacer"></div>
-      <button class="btn" style="margin:.5rem" onclick="logout()">Log out</button>
+      <nav class="nav nav-foot">
+        <a href="#/notifications" class="${route === '#/notifications' ? 'active' : ''}">${icon('bell')}<span>Notifications</span>${unread ? `<span class="count">${unread}</span>` : ''}</a>
+        ${byHash['#/account'] ? link(byHash['#/account']) : ''}
+        <a href="#" onclick="logout(); return false">${icon('logout')}<span>Log out</span></a></nav>
     </aside>
-    <main class="main">${content}</main></div>`;
-  $('.main').focus?.();
+    <main class="main" tabindex="-1">${content}</main>
+    <nav class="tabbar" aria-label="Quick menu">${tabs.map(h => `<a href="${h}" class="${h === cur ? 'active' : ''}" ${h === cur ? 'aria-current="page"' : ''}>${icon(NAV_ICON[ar][h])}<span>${esc(byHash[h][1].replace(' & bills', '').replace('Dashboard', 'Home').replace('My stay', 'Home').replace('Gate & attendance', 'Gate'))}</span></a>`).join('')}
+      <button type="button" onclick="toggleDrawer(true)">${icon('menu')}<span>More</span></button></nav></div>`;
+  enhance($('.main'));
 }
 function toggleDrawer(open) { $('.shell')?.classList.toggle('drawer-open', open); }
 
@@ -170,7 +213,7 @@ async function refreshUnread() {
   if (!state.token) return;
   try {
     const n = (await api('/notifications')).unread;
-    if (n !== unread) { unread = n; const d = $('.bell'); if (d) d.innerHTML = '🔔' + (n ? `<span class="dot">${n > 9 ? '9+' : n}</span>` : ''); }
+    if (n !== unread) { unread = n; const d = $('.bell'); if (d) d.innerHTML = icon('bell') + (n ? `<span class="dot">${n > 9 ? '9+' : n}</span>` : ''); }
   } catch {}
 }
 setInterval(refreshUnread, 60000);
@@ -333,6 +376,7 @@ async function render() {
   applyBrand();
   const route = (location.hash.slice(1) || '/').split('?')[0];
   toggleDrawer(false);
+  const slow = setTimeout(() => { const m = $('.main'); if (m) m.innerHTML = skeleton(); }, 180);
   try {
     if (route === '/notifications') return await notificationsPage();
     if (route === '/account') return accountPage();
@@ -341,7 +385,9 @@ async function render() {
       if (m) return await fn(...m.slice(1));
     }
     await ROUTES[role]['/']();
-  } catch (e) { if (state.token) shell(`<div class="card error">${esc(e.message)}</div>`); }
+  } catch (e) { if (state.token) shell(`<div class="card error-card">${icon('alert')}<div><b>Couldn't load this page</b><div class="muted">${esc(e.message)}</div>
+    <button class="btn sm" onclick="render()">Try again</button></div></div>`); }
+  finally { clearTimeout(slow); }
 }
 
 async function boot() {
@@ -354,3 +400,102 @@ async function boot() {
 // ---------------- PWA ----------------
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window._installPrompt = e; });
+
+// ================= UI kit: icons, loading, dialogs, responsive tables, filters =================
+// 24×24 stroke icons (drawn for this app; consistent on every phone, unlike emoji)
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  building: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10.5 21v-3h3v3"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.8a3.2 3.2 0 0 1 0 6.3M18 14.2c1.9.7 3 2.8 3 5.8"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  wallet: '<path d="M4 7.5V18a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2 2 2 0 0 1 2-2h12v4"/><circle cx="16.5" cy="14.5" r="1.2"/>',
+  wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5l3 3 5.9-5.9a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.3-.6-.6-2.3z"/>',
+  check: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="m8 12.2 2.8 2.8L16.2 9"/>',
+  file: '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17"/><circle cx="14.5" cy="12.5" r=".9"/>',
+  utensils: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17.5 21V3c-2 .8-3.5 3-3.5 6v4.5h3.5"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18"/>',
+  receipt: '<path d="M5.5 3h13v18l-2.6-1.6L13.3 21 10.7 19.4 8.1 21 5.5 19.4z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
+  chart: '<path d="M3.5 3.5V20.5h17"/><path d="m7.5 15 3.8-4.2 3 2.7 4.7-5.5"/>',
+  megaphone: '<path d="M4 10.5v3a1 1 0 0 0 1 1h2.2l5.3 4V5.5L7.2 9.5H5a1 1 0 0 0-1 1z"/><path d="M16 9.2a3.5 3.5 0 0 1 0 5.6M18.6 6.5a7.2 7.2 0 0 1 0 11"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M2.8 12h2.4M18.8 12h2.4M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  bell: '<path d="M6.2 9a5.8 5.8 0 0 1 11.6 0c0 6.4 2.7 8.2 2.7 8.2H3.5S6.2 15.4 6.2 9"/><path d="M10 20.5a2.1 2.1 0 0 0 4 0"/>',
+  logout: '<path d="M9.5 20.5H5.5a1.5 1.5 0 0 1-1.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5h4M16 16.5 20.5 12 16 7.5M20.5 12H9.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20.5 20.5-4.7-4.7"/>',
+  menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  luggage: '<rect x="6" y="7.5" width="12" height="12.5" rx="2"/><path d="M9.5 7.5V4.5h5v3M10 11v5.5M14 11v5.5M8.5 20v1M15.5 20v1"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  inbox: '<path d="M3.5 13.5 6 5.5h12l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.2v.3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.3"/>',
+  checkcircle: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
+  bolt: '<path d="M13 2.5 4.5 13.5h6.5L10 21.5l8.5-11H12z"/>',
+  dot: '<circle cx="12" cy="12" r="2"/>',
+};
+const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n] || ICONS.dot}</svg>`;
+
+// thin loading bar at the top while any request is running
+let inflight = 0;
+function loading(delta) {
+  inflight = Math.max(0, inflight + delta);
+  let bar = $('#loadbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'loadbar'; document.body.appendChild(bar); }
+  clearTimeout(bar._t);
+  if (inflight) bar._t = setTimeout(() => bar.classList.add('on'), 120);
+  else bar.classList.remove('on');
+}
+const skeleton = () => `<div class="sk sk-title"></div><div class="grid">${'<div class="card sk-card"><div class="sk"></div><div class="sk sk-big"></div></div>'.repeat(4)}</div>
+  <div class="card">${'<div class="sk sk-line"></div>'.repeat(5)}</div>`;
+
+// styled replacements for confirm() / prompt(): await confirmBox('Delete?') → true/false
+function confirmBox(message, { ok = 'OK', danger = false, title = 'Are you sure?' } = {}) {
+  return new Promise((resolve) => {
+    const root = $('#dialog-root') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'dialog-root' }));
+    root.innerHTML = `<div class="overlay dlg"><div class="modal small-modal" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">${esc(title)}</h2>
+      <p>${esc(message)}</p><div class="actions"><button type="button" class="btn" data-v="0">Cancel</button><button type="button" class="btn ${danger ? 'danger-solid' : 'primary'}" data-v="1">${esc(ok)}</button></div></div></div>`;
+    const done = (v) => { root.innerHTML = ''; document.removeEventListener('keydown', key); resolve(v); };
+    const key = (e) => { if (e.key === 'Escape') done(false); };
+    document.addEventListener('keydown', key);
+    $$('[data-v]', root).forEach(b => b.onclick = () => done(b.dataset.v === '1'));
+    $('.overlay', root).onmousedown = (e) => { if (e.target.classList.contains('overlay')) done(false); };
+    $('[data-v="1"]', root).focus();
+  });
+}
+function promptBox(title, label, value = '', { ok = 'OK' } = {}) {
+  return new Promise((resolve) => {
+    const root = $('#dialog-root') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'dialog-root' }));
+    root.innerHTML = `<div class="overlay dlg"><form class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">${esc(title)}</h2>
+      <div class="field"><label for="dlg-in">${esc(label)}</label><input id="dlg-in" value="${esc(value)}"></div>
+      <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${esc(ok)}</button></div></form></div>`;
+    const done = (v) => { root.innerHTML = ''; resolve(v); };
+    $('[data-cancel]', root).onclick = () => done(null);
+    $('form', root).onsubmit = (e) => { e.preventDefault(); done($('#dlg-in').value); };
+    $('#dlg-in').addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); });
+    $('#dlg-in').select();
+  });
+}
+
+// search box: <input data-filter=".row-selector"> hides non-matching rows inside the main area
+const filterBox = (placeholder, selector) => `<label class="search">${icon('search')}<input type="search" placeholder="${esc(placeholder)}" data-filter="${esc(selector)}" aria-label="${esc(placeholder)}"></label>`;
+
+// after each page renders: tables become cards on phones, filter boxes start working
+function enhance(root) {
+  $$('.table-wrap > table:not(.menu):not(.calc)', root).forEach(t => {
+    t.classList.add('rtable');
+    const heads = $$('thead th', t).map(th => th.textContent.trim());
+    $$('tbody tr', t).forEach(tr => [...tr.children].forEach((td, i) => { if (heads[i] && !td.dataset.label) td.dataset.label = heads[i]; }));
+  });
+  $$('input[data-filter]', root).forEach(inp => {
+    inp.oninput = () => {
+      const q = inp.value.trim().toLowerCase();
+      let shown = 0;
+      $$(inp.dataset.filter, root).forEach(el => { const ok = !q || el.textContent.toLowerCase().includes(q); el.hidden = !ok; shown += ok; });
+      let none = $('.filter-none', root);
+      if (!shown && q) { if (!none) { none = document.createElement('div'); none.className = 'filter-none muted'; inp.closest('.card, .toolbar')?.after(none); } none.textContent = `Nothing matches “${inp.value}”.`; }
+      else none?.remove();
+    };
+  });
+}

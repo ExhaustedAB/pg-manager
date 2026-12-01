@@ -63,7 +63,7 @@ r.post('/change-password', auth(), async (req, res) => {
 r.get('/health', async (req, res) => { await one('SELECT 1 x'); scheduler.kick(); res.json({ ok: true }); });
 
 // which optional integrations are switched on (front end adapts to these)
-r.get('/config', async (req, res) => res.json({ razorpay: payments.enabled() ? { key_id: process.env.RAZORPAY_KEY_ID } : null, channels: channels() }));
+r.get('/config', async (req, res) => res.json({ demo: !!req.app.locals.demo, razorpay: payments.enabled() ? { key_id: process.env.RAZORPAY_KEY_ID } : null, channels: channels() }));
 
 // ---------- notifications ----------
 r.get('/notifications', auth(), async (req, res) => {

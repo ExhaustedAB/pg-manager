@@ -12,12 +12,12 @@ ROUTES.owner['/leads'] = async () => {
   const rows = items.filter(l => show === 'all' || (show === 'open' ? !['booked', 'lost'].includes(l.status) : l.status === show));
   const count = (st) => items.filter(l => l.status === st).length;
   const listed = props.filter(p => p.listed && p.slug);
-  shell(`<div class="topbar"><h1>Leads & bookings</h1><button class="btn primary" onclick="leadForm()">+ Add enquiry</button></div>
+  shell(`<div class="topbar"><h1>Leads & bookings</h1><button class="btn primary" onclick="leadForm()">${icon('plus')} Add enquiry</button></div>
     <div class="grid">${LEAD_STAGES.map(([st, l]) => `<a class="card stat link" href="#/leads?show=${st}"><div class="label">${l}</div><div class="value">${count(st)}</div></a>`).join('')}</div>
     ${listed.length ? `<div class="card small">🌐 Enquiries from your public page${listed.length > 1 ? 's' : ''} arrive here automatically: ${listed.map(p => `<a target="_blank" rel="noopener" href="/#/listing/${esc(p.slug)}">${esc(p.name)}</a>
       <button class="btn sm" onclick="shareListing(${p.id})">Share</button>`).join(' · ')}</div>`
       : `<div class="card small">💡 Turn on a <b>public listing page</b> in a property's Settings — people can see rooms, rent and photos and send enquiries straight here.</div>`}
-    <div class="card row"><select class="auto" onchange="location.hash='#/leads?show='+this.value">${[['open', 'Open leads'], ...LEAD_STAGES.map(([v, l]) => [v, l]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${v === show ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="card row">${rows.length > 4 ? filterBox('Search leads…', '.main tbody tr') : ''}<select class="auto" onchange="location.hash='#/leads?show='+this.value">${[['open', 'Open leads'], ...LEAD_STAGES.map(([v, l]) => [v, l]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${v === show ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="card table-wrap">${rows.length ? `<table><thead><tr><th>Name</th><th>Looking for</th><th>Source</th><th>Stage</th><th></th></tr></thead><tbody>
       ${rows.map(l => `<tr><td><b>${esc(l.name)}</b><div class="muted small">${esc(l.phone)}${l.email ? '<br>' + esc(l.email) : ''}</div></td>
         <td>${esc(l.property_name || 'Any property')}<div class="muted small">${[l.room_pref, l.budget ? 'Budget ' + inr(l.budget) : '', l.move_in_date ? 'From ' + fmtDate(l.move_in_date) : ''].filter(Boolean).map(esc).join(' · ')}</div>
@@ -45,7 +45,7 @@ function leadForm(id) {
     ${l.id ? `<button type="button" class="btn sm danger" onclick="deleteLead(${l.id})">Delete lead</button>` : ''}`,
     { onSubmit: (d) => (l.id ? api(`/owner/leads/${l.id}`, { method: 'PUT', body: d }) : api('/owner/leads', { body: d })) });
 }
-async function deleteLead(id) { if (confirm('Delete this lead?')) { await api(`/owner/leads/${id}`, { method: 'DELETE' }); closeModal(); render(); } }
+async function deleteLead(id) { if (await confirmBox('Delete this lead?', { ok: 'Delete', danger: true })) { await api(`/owner/leads/${id}`, { method: 'DELETE' }); closeModal(); render(); } }
 function bookLead(id) { const l = store.leads.find(x => x.id === id); guestForm(l.property_id, null, l); }
 function shareListing(pid) {
   const { slug, name } = store.props.find(p => p.id === pid);
@@ -92,7 +92,7 @@ ROUTES.owner['/tasks'] = async () => {
   store.tasks = list; store.staff = staff;
   const show = params().get('show') || 'open';
   const rows = list.filter(t => show === 'all' || (show === 'open' ? t.status !== 'done' : t.status === 'done'));
-  shell(`<div class="topbar"><h1>Tasks & maintenance</h1><button class="btn primary" onclick="taskForm()">+ New task</button></div>
+  shell(`<div class="topbar"><h1>Tasks & maintenance</h1><button class="btn primary" onclick="taskForm()">${icon('plus')} New task</button></div>
     <div class="card row"><select class="auto" onchange="location.hash='#/tasks?show='+this.value">${[['open', 'To do'], ['done', 'Done'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${v === show ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="muted small">Tip: set "repeat every" for routine jobs like AC servicing, water tank cleaning or pest control.</span></div>
     <div class="card">${rows.length ? rows.map(t => `<div class="li task ${t.status === 'done' ? 'dim' : ''}">
@@ -124,14 +124,14 @@ async function setTask(id, status) {
   toast(status === 'done' ? (r.next ? 'Done — next one scheduled 🔁' : 'Done ✅') : 'Updated');
   render();
 }
-async function deleteTask(id) { if (confirm('Delete this task?')) { await api(`/owner/tasks/${id}`, { method: 'DELETE' }); closeModal(); render(); } }
+async function deleteTask(id) { if (await confirmBox('Delete this task?', { ok: 'Delete', danger: true })) { await api(`/owner/tasks/${id}`, { method: 'DELETE' }); closeModal(); render(); } }
 
 // ===================== gate & attendance =====================
 const gateTabs = (tab) => `<div class="topbar"><h1>Gate & attendance</h1></div><div class="tabs-row">${[['requests', '🧳 Leave & outpass'], ['attendance', '📋 Roll call'], ['visitors', '🚪 Visitors']]
   .map(([k, l]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/gate?tab=${k}">${l}</a>`).join('')}</div>`;
 ROUTES.owner['/gate'] = async () => {
   const tab = params().get('tab') || 'requests';
-  if (tab === 'visitors') { await ROUTES.owner['/visitors'](); $('.main .topbar')?.remove(); $('.main').insertAdjacentHTML('afterbegin', gateTabs('visitors') + '<div class="row" style="justify-content:flex-end;margin-bottom:1rem"><button class="btn primary" onclick="walkIn()">+ Log walk-in visitor</button></div>'); return; }
+  if (tab === 'visitors') { await ROUTES.owner['/visitors'](); $('.main .topbar')?.remove(); $('.main').insertAdjacentHTML('afterbegin', gateTabs('visitors') + '<div class="row" style="justify-content:flex-end;margin-bottom:1rem"><button class="btn primary" onclick="walkIn()">' + icon('plus') + ' Log walk-in visitor</button></div>'); return; }
   if (tab === 'attendance') return attendancePage();
   const list = await api('/owner/outpasses');
   shell(gateTabs('requests') + `<div class="card">${list.length ? list.map(o => `<div class="li"><div>
@@ -141,7 +141,7 @@ ROUTES.owner['/gate'] = async () => {
     : empty('No requests. Guests ask for leave or a late outpass from their app; approved leave cancels their meals automatically.')}</div>`);
 };
 async function decideOutpass(id, decision) {
-  const note = decision === 'reject' ? prompt('Reason (sent to the guest):', '') : '';
+  const note = decision === 'reject' ? await promptBox('Reject request', 'Reason (sent to the guest)', '', { ok: 'Reject' }) : '';
   if (note === null) return;
   await api(`/owner/outpasses/${id}/${decision}`, { body: { note } }); toast(decision === 'approve' ? 'Approved' : 'Rejected'); render();
 }
@@ -195,7 +195,7 @@ async function teamForm(staffId) {
       else toast('Access updated');
     } });
 }
-async function removeAccess(staffId) { if (confirm('Remove their login? They are logged out immediately.')) { await api(`/owner/team/${staffId}`, { method: 'DELETE' }); closeModal(); toast('Login removed'); render(); } }
+async function removeAccess(staffId) { if (await confirmBox('Remove their login? They are logged out immediately.', { ok: 'Remove', danger: true })) { await api(`/owner/team/${staffId}`, { method: 'DELETE' }); closeModal(); toast('Login removed'); render(); } }
 
 // ===================== branding (shown on the account page) =====================
 function brandingCard() {
@@ -268,10 +268,18 @@ async function loadSampleData() {
       <p>To see the <b>guest app</b>, log out and log in as a sample guest:</p>
       <div class="creds">Email: <b>${esc(r.guest_login.email)}</b><br>Password: <b>${esc(r.guest_login.password)}</b></div>
       <p class="muted small">Note this password down — it is shown only once. Remove everything later from Account → Sample data.</p>`, { submit: 'Explore', onSubmit: async () => {} });
-  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Load sample data'; } }
+  } catch (e) { toast(e.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = 'Load sample data'; } }
 }
 async function removeSampleData() {
-  if (!confirm('Remove the sample property and everything in it? Your own properties are not affected.')) return;
+  if (!await confirmBox('Remove the sample property and everything in it? Your own properties are not affected.', { ok: 'Remove', danger: true })) return;
   await api('/owner/sample', { method: 'DELETE' });
   toast('Sample data removed'); render();
+}
+
+// dashboard quick actions: open the form, loading anything it needs first
+async function quickAction(fn) {
+  if (fn === 'expenseForm()' || fn === 'noticeForm()' || fn === 'leadForm()') await getProps();
+  if (fn === 'leadForm()' && !store.leads) { const r = await api('/owner/leads'); store.leads = r.items; store.leadSources = r.sources; }
+  if (fn === 'taskForm()') { store.tasks = store.tasks || []; }
+  ({ 'guestForm()': () => guestForm(), 'expenseForm()': () => expenseForm(), 'taskForm()': () => taskForm(), 'noticeForm()': () => noticeForm(), 'leadForm()': () => leadForm() })[fn]();
 }
