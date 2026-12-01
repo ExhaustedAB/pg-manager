@@ -1,0 +1,8 @@
+node_modules/
+*.db
+uploads/
+.env
+*.db-wal
+*.db-shm
+demo/*.webm
+*.zip

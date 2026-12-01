@@ -1,0 +1,20 @@
+{
+  "name": "pg-manager",
+  "version": "1.0.0",
+  "description": "Property management for PG / hostel owners and their guests",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.22.3",
+    "nodemailer": "^6.10.1"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

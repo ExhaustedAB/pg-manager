@@ -1,0 +1,32 @@
+# One-click deploy on Render: Dashboard → New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: pg-manager
+    runtime: docker
+    plan: starter            # persistent disks need a paid instance; on the free plan data is wiped on every redeploy
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /data
+      - key: SEED_DEMO
+        value: "false"       # set to "true" only for a public demo (the demo passwords are in the README)
+      - key: TRUST_PROXY
+        value: "1"
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false

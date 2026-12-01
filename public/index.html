@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PG Manager</title>
+  <meta name="description" content="Manage your PG / hostel and give guests their own app for rent, food, complaints and more.">
+  <meta name="theme-color" content="#2f6fed">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PG Manager">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div id="modal-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/js/core.js"></script>
+  <script src="/js/owner.js"></script>
+  <script src="/js/guest.js"></script>
+  <script>boot();</script>
+</body>
+</html>
