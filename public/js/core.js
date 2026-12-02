@@ -108,7 +108,7 @@ function authPage(mode = 'login') {
     <section class="auth-side">
       <div class="auth-brand">${logoMark()}<span>PG Manager</span></div>
       <div class="auth-copy">
-        <h1>The rent book for paying-guest homes.</h1>
+        <h1>Run your PG <em>without the notebook.</em></h1>
         <p>Bills, payments, rooms and residents — kept straight for you, your staff and every guest.</p>
       </div>
       <div class="receipt-card" aria-hidden="true">
@@ -169,7 +169,7 @@ function applyBrand() {
   else { root.style.setProperty('--primary', ''); root.style.setProperty('--series-1', ''); }
   document.title = b?.brand_name || 'PG Manager';
 }
-const logoMark = () => `<svg class="logo logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M10 26V13a6 6 0 0 1 12 0v13" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="18.6" cy="19.6" r="1.5" fill="#fff"/></svg>`;
+const logoMark = () => `<svg class="logo logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="var(--accent)"/><path d="M10 26V13a6 6 0 0 1 12 0v13" fill="none" stroke="#1B1546" stroke-width="2.8" stroke-linejoin="round"/><circle cx="18.6" cy="19.6" r="1.6" fill="#1B1546"/></svg>`;
 const brandBlock = (logoOnly) => {
   const b = state.user.brand;
   const logo = b?.has_logo ? `<img class="logo" src="/api/public/logo/${b.owner_id}" alt="">` : logoMark();
@@ -182,8 +182,8 @@ const NAV_ICON = {
   guest: { '#/': 'home', '#/rent': 'wallet', '#/food': 'utensils', '#/complaints': 'wrench', '#/leave': 'luggage', '#/visitors': 'door', '#/documents': 'file',
     '#/feedback': 'star', '#/notices': 'megaphone', '#/account': 'settings' },
 };
-const NAV_GROUPS = { owner: [['', ['#/', '#/reports']], ['People', ['#/guests', '#/leads', '#/staff']], ['Money', ['#/rent', '#/expenses']],
-  ['Operations', ['#/properties', '#/complaints', '#/tasks', '#/gate', '#/food', '#/documents', '#/notices']]] };
+const NAV_GROUPS = { owner: [['', ['#/']], ['Tenants', ['#/guests', '#/documents', '#/notices']], ['Sales', ['#/leads', '#/properties']],
+  ['Finance', ['#/rent', '#/expenses', '#/reports']], ['Operations', ['#/complaints', '#/tasks', '#/gate', '#/food', '#/staff']]] };
 const TABS = { owner: ['#/', '#/guests', '#/rent', '#/tasks', '#/gate', '#/complaints'], guest: ['#/', '#/rent', '#/food', '#/complaints'] };
 
 function shell(content, { title } = {}) {

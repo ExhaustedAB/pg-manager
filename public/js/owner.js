@@ -26,11 +26,11 @@ ROUTES.owner['/'] = async () => {
     ${d.properties === 0 ? `<div class="card welcome"><h2>Set up your first property</h2><p class="muted">Add your property, then its rooms and guests. Or load a sample PG to see every feature with realistic data first.</p>
       <div class="row"><a class="btn primary" href="#/properties">Add a property</a>${isOwner() ? '<button class="btn" onclick="loadSampleData()">Load sample data</button>' : ''}</div></div>` : ''}
     <div class="kpis${d.showMoney ? '' : ' kpis-1'}">
-      <a class="kpi" href="#/properties"><div class="kpi-l">Occupancy</div><div class="kpi-v">${occPct}%</div>
+      <a class="kpi hero" href="#/properties"><span class="kpi-ic">${icon('building')}</span><div class="kpi-l">Occupancy</div><div class="kpi-v">${occPct}%</div>
         <div class="meter" role="img" aria-label="${occPct}% occupied"><span style="width:${occPct}%"></span></div><div class="kpi-s">${d.occupied} of ${d.beds} beds filled · ${d.vacant} vacant</div></a>
-      ${d.showMoney ? `<a class="kpi" href="#/rent"><div class="kpi-l">Collected in ${monthShort(d.month)}</div><div class="kpi-v">${inr(d.collected)}</div><div class="kpi-s">${inr(d.pending)} still to collect</div></a>
-      <a class="kpi" href="#/rent?status=overdue&month="><div class="kpi-l">Overdue</div><div class="kpi-v${d.overdue.amt ? ' bad-text' : ''}">${inr(d.overdue.amt)}</div><div class="kpi-s">${d.overdue.c} bill${d.overdue.c === 1 ? '' : 's'} past due date</div></a>
-      <a class="kpi" href="#/reports"><div class="kpi-l">Profit in ${monthShort(d.month)}</div><div class="kpi-v">${inr(d.collected - d.expenses)}</div><div class="kpi-s">after ${inr(d.expenses)} expenses</div></a>` : ''}
+      ${d.showMoney ? `<a class="kpi" href="#/rent"><span class="kpi-ic k-ok">${icon('wallet')}</span><div class="kpi-l">Collected in ${monthShort(d.month)}</div><div class="kpi-v">${inr(d.collected)}</div><div class="kpi-s">${inr(d.pending)} still to collect</div></a>
+      <a class="kpi" href="#/rent?status=overdue&month="><span class="kpi-ic k-bad">${icon('clock')}</span><div class="kpi-l">Overdue</div><div class="kpi-v${d.overdue.amt ? ' bad-text' : ''}">${inr(d.overdue.amt)}</div><div class="kpi-s">${d.overdue.c} bill${d.overdue.c === 1 ? '' : 's'} past due date</div></a>
+      <a class="kpi" href="#/reports"><span class="kpi-ic k-acc">${icon('chart')}</span><div class="kpi-l">Profit in ${monthShort(d.month)}</div><div class="kpi-v">${inr(d.collected - d.expenses)}</div><div class="kpi-s">after ${inr(d.expenses)} expenses</div></a>` : ''}
     </div>
     <div class="dash">
       <div class="dash-col">
@@ -485,11 +485,11 @@ ROUTES.owner['/reports'] = async () => {
       <select class="auto" onchange="${nav('m', 'this.value')}">${[3, 6, 12].map(n => `<option value="${n}" ${n == months ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select>
       <button class="btn" onclick="exportReport()">${icon('download')} CSV</button></div></div>
     <div class="kpis">
-      <div class="kpi"><div class="kpi-l">Income received</div><div class="kpi-v">${inr(sum('income'))}</div></div>
-      <div class="kpi"><div class="kpi-l">Expenses</div><div class="kpi-v">${inr(sum('expenses'))}</div></div>
-      <div class="kpi"><div class="kpi-l">Net profit</div><div class="kpi-v ${sum('profit') < 0 ? 'bad-text' : ''}">${inr(sum('profit'))}</div>
+      <div class="kpi hero"><span class="kpi-ic">${icon('wallet')}</span><div class="kpi-l">Income received</div><div class="kpi-v">${inr(sum('income'))}</div></div>
+      <div class="kpi"><span class="kpi-ic k-bad">${icon('receipt')}</span><div class="kpi-l">Expenses</div><div class="kpi-v">${inr(sum('expenses'))}</div></div>
+      <div class="kpi"><span class="kpi-ic k-ok">${icon('chart')}</span><div class="kpi-l">Net profit</div><div class="kpi-v ${sum('profit') < 0 ? 'bad-text' : ''}">${inr(sum('profit'))}</div>
         <div class="kpi-s">${sum('income') ? Math.round(sum('profit') / sum('income') * 100) + '% margin' : ''}</div></div>
-      <div class="kpi"><div class="kpi-l">Collection rate</div><div class="kpi-v">${sum('billed') ? Math.round(sum('income') / sum('billed') * 100) : 0}%</div><div class="kpi-s">received ÷ billed</div></div>
+      <div class="kpi"><span class="kpi-ic k-acc">${icon('checkcircle')}</span><div class="kpi-l">Collection rate</div><div class="kpi-v">${sum('billed') ? Math.round(sum('income') / sum('billed') * 100) : 0}%</div><div class="kpi-s">received ÷ billed</div></div>
     </div>
     <div class="card"><h2>Income vs expenses</h2>${barChart(rows, [{ key: 'income', label: 'Income', cls: 's1' }, { key: 'expenses', label: 'Expenses', cls: 's2' }])}
       <div class="table-wrap"><table class="compact"><thead><tr><th>Month</th><th>Billed</th><th>Received</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>
