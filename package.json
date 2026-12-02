@@ -1,5 +1,5 @@
 {
-  "name": "pg-manager",
+  "name": "sparoo",
   "version": "1.0.0",
   "description": "Property management for PG / hostel owners and their paying guests",
   "main": "server.js",

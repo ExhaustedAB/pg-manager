@@ -41,7 +41,7 @@ async function publicListing(slug) {
         ${p.contact_phone ? `<div class="row" style="margin-top:.75rem"><a class="btn" href="tel:${esc(p.contact_phone)}">${icon('phone')} Call</a><a class="btn" target="_blank" rel="noopener" href="${esc(wa)}">${icon('chat')} WhatsApp</a></div>` : ''}
       </form>
     </div>
-    <footer class="muted small lfoot">Managed with PG Manager</footer></div>`;
+    <footer class="muted small lfoot">Managed with Sparoo</footer></div>`;
   $('#enq').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target, err = $('.error', f);

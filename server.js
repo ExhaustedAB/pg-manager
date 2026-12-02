@@ -35,7 +35,7 @@ async function main() {
   app.locals.demo = demo;   // the login page offers the demo accounts only when they exist
   scheduler.start();
   const PORT = process.env.PORT || 3000;
-  const server = app.listen(PORT, () => console.log(`PG Manager running at http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => console.log(`Sparoo running at http://localhost:${PORT}`));
   const stop = () => server.close(async () => { await db.close(); process.exit(0); });
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

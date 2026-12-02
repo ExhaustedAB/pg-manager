@@ -191,7 +191,7 @@ async function teamForm(staffId) {
       const r = await api(`/owner/team/${staffId}`, { body: { email: d.email, permissions } });
       if (r.tempPassword) setTimeout(() => modal('Login created', `<p>Share these with <b>${esc(m.name)}</b>:</p>
         <div class="creds">Website: <b>${esc(location.origin)}</b><br>Email: <b>${esc(d.email)}</b><br>Password: <b>${esc(r.tempPassword)}</b></div>
-        ${m.phone ? `<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/91${esc(m.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Your PG Manager login:\n${location.origin}\nEmail: ${d.email}\nPassword: ${r.tempPassword}`)}">Send on WhatsApp</a>` : ''}`), 50);
+        ${m.phone ? `<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/91${esc(m.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Your Sparoo login:\n${location.origin}\nEmail: ${d.email}\nPassword: ${r.tempPassword}`)}">Send on WhatsApp</a>` : ''}`), 50);
       else toast('Access updated');
     } });
 }

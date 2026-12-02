@@ -1,4 +1,6 @@
-# PG Manager
+# Sparoo
+
+**PG life, sorted.** Property management for PG and hostel owners, with an app for every guest.
 
 Property management for PG / hostel / shared-room owners, with a self-service app for their paying guests.
 Works in any browser and installs on phones like a normal app (PWA).

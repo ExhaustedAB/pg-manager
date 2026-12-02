@@ -283,7 +283,7 @@ ROUTES.owner['/rent'] = async () => {
         <td>${badge(i.status)}${i.payment_ref ? `<div class="muted">${esc(i.method)} · ${esc(i.payment_ref)}</div>` : i.method ? `<div class="muted">${esc(i.method)}</div>` : ''}${i.paid_at ? `<div class="muted">${fmtDate(i.paid_at)}</div>` : ''}</td>
         <td><div class="row">${i.status === 'pending_verification' ? `<button class="btn sm primary" onclick="verifyPay(${i.id})">Confirm</button><button class="btn sm danger" onclick="rejectPay(${i.id})">Reject</button>` : ''}
           ${i.status === 'due' ? `<button class="btn sm" onclick="markPaid(${i.id})">Record payment</button>
-            ${i.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(i.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Hi ${i.guest_name}, a gentle reminder that your bill of ${inr(i.amount)} for ${monthName(i.month)} is due on ${fmtDate(i.due_date)}. You can pay from the PG Manager app. Thank you!`)}">${icon('chat')} Remind</a>` : ''}` : ''}</div></td></tr>`).join('')}
+            ${i.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(i.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Hi ${i.guest_name}, a gentle reminder that your bill of ${inr(i.amount)} for ${monthName(i.month)} is due on ${fmtDate(i.due_date)}. You can pay from the Sparoo app. Thank you!`)}">${icon('chat')} Remind</a>` : ''}` : ''}</div></td></tr>`).join('')}
       </tbody></table>` : empty(`No bills${month ? ' for ' + monthName(month) : ''}. ${month ? 'Click "Generate rent" to create them for all current guests (or turn on auto-billing in property settings).' : ''}`)}</div>`);
 };
 function generateInvoices(month) {

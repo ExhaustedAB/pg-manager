@@ -1,7 +1,7 @@
 {
-  "name": "PG Manager",
-  "short_name": "PG Manager",
-  "description": "Manage your PG / hostel, and give guests their own app.",
+  "name": "Sparoo",
+  "short_name": "Sparoo",
+  "description": "PG life, sorted. Manage your PG / hostel, and give guests their own app.",
   "start_url": "/#/",
   "scope": "/",
   "display": "standalone",

@@ -106,10 +106,10 @@ function authPage(mode = 'login') {
   const login = mode === 'login';
   $('#app').innerHTML = `<div class="auth">
     <section class="auth-side">
-      <div class="auth-brand">${logoMark()}<span>PG Manager</span></div>
+      <div class="auth-brand">${logoMark()}<span>Sparoo</span></div>
       <div class="auth-copy">
-        <h1>Run your PG <em>without the notebook.</em></h1>
-        <p>Bills, payments, rooms and residents — kept straight for you, your staff and every guest.</p>
+        <h1>PG life, <em>sorted.</em></h1>
+        <p>Rent, rooms, food and residents — handled for you, your staff and every guest, in one app.</p>
       </div>
       <div class="receipt-card" aria-hidden="true">
         <div class="rc-head"><span>Sunrise PG · Room 101</span><span class="badge ok">Paid</span></div>
@@ -121,7 +121,7 @@ function authPage(mode = 'login') {
       <p class="auth-foot">For PG owners, their staff and their guests.</p>
     </section>
     <section class="auth-main"><div class="auth-panel">
-      <div class="auth-brand mobile-only">${logoMark()}<span>PG Manager</span></div>
+      <div class="auth-brand mobile-only">${logoMark()}<span>Sparoo</span></div>
       <h2>${login ? 'Log in' : 'Create an owner account'}</h2>
       <p class="muted">${login ? 'Owners, staff and guests all log in here.' : 'Set up your PG in a few minutes. Guests get their login from you.'}</p>
       <form id="authform">
@@ -167,13 +167,13 @@ function applyBrand() {
   const b = state.user?.brand, root = document.documentElement;
   if (b?.brand_color) { root.style.setProperty('--primary', b.brand_color); root.style.setProperty('--series-1', b.brand_color); }
   else { root.style.setProperty('--primary', ''); root.style.setProperty('--series-1', ''); }
-  document.title = b?.brand_name || 'PG Manager';
+  document.title = b?.brand_name || 'Sparoo';
 }
 const logoMark = () => `<svg class="logo logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="var(--accent)"/><path d="M10 26V13a6 6 0 0 1 12 0v13" fill="none" stroke="#1B1546" stroke-width="2.8" stroke-linejoin="round"/><circle cx="18.6" cy="19.6" r="1.6" fill="#1B1546"/></svg>`;
 const brandBlock = (logoOnly) => {
   const b = state.user.brand;
   const logo = b?.has_logo ? `<img class="logo" src="/api/public/logo/${b.owner_id}" alt="">` : logoMark();
-  return logoOnly ? logo : `${logo}<span>${esc(b?.brand_name || 'PG Manager')}</span>`;
+  return logoOnly ? logo : `${logo}<span>${esc(b?.brand_name || 'Sparoo')}</span>`;
 };
 
 const NAV_ICON = {
@@ -248,7 +248,7 @@ function accountPage() {
       <div class="field"><label>Current password</label><input type="password" name="current" required autocomplete="current-password"></div>
       <div class="field"><label>New password</label><input type="password" name="next" required minlength="6" autocomplete="new-password"></div>
       <div class="error" hidden></div><button class="btn primary">Update password</button></form></div>
-    <div class="card"><h2>Install the app</h2><p class="muted">Add PG Manager to your phone's home screen — it opens full-screen like a normal app.</p>
+    <div class="card"><h2>Install the app</h2><p class="muted">Add Sparoo to your phone's home screen — it opens full-screen like a normal app.</p>
       <button class="btn" id="installBtn" ${window._installPrompt ? '' : 'hidden'}>${icon('download')} Install app</button>
       <p class="muted" id="installHint" ${window._installPrompt ? 'hidden' : ''}>On Android Chrome: menu ⋮ → <b>Add to Home screen</b>. On iPhone Safari: Share → <b>Add to Home Screen</b>.</p>
       <button class="btn" onclick="logout()">Log out</button></div>
