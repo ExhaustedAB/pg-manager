@@ -151,7 +151,7 @@ r.post('/guests', async (req, res) => {
   const agreementEnd = months ? addDays(ymd(new Date(new Date(start_date + 'T00:00:00').setMonth(new Date(start_date + 'T00:00:00').getMonth() + months))), -1) : null;
   const tid = await insert('INSERT INTO tenancies (guest_id,room_id,start_date,rent,deposit,food_charge,agreement_end) VALUES (?,?,?,?,?,?,?)',
     guest.id, room.id, start_date, int(rent, room.rent) || room.rent, int(deposit), Math.max(0, int(food_charge)), agreementEnd);
-  await notify(guest.id, { title: 'Welcome to your new PG! 🏠', body: 'Please upload your ID documents and accept your rental agreement from the Documents page.', link: '#/documents', external: false });
+  await notify(guest.id, { title: 'Welcome to your new PG', body: 'Please upload your ID documents and accept your rental agreement from the Documents page.', link: '#/documents', external: false });
   if (start_date.slice(0, 7) <= thisMonth()) await billing.ensureRentInvoice(tid, start_date.slice(0, 7));
   if (int(advance) > 0) await billing.recordAdvance(tid, int(advance), advance_method, advance_ref);
   if (lead_id) await run(`UPDATE leads SET status='booked', guest_id=?, updated_at=${NOW} WHERE id=? AND owner_id=?`, guest.id, int(lead_id), req.ownerId);
@@ -326,7 +326,7 @@ r.post('/notices', async (req, res) => {
   if (!await ownedProperty(req.ownerId, property_id)) return fail(res, 404, 'Property not found');
   if (!title || !body) return fail(res, 400, 'Title and message are required');
   const id = await insert('INSERT INTO notices (property_id,title,body) VALUES (?,?,?)', property_id, title, body);
-  for (const g of await guestsOfProperty(property_id)) await notify(g, { title: '📢 ' + title, body, link: '#/notices', key: `notice:${id}:${g}` });
+  for (const g of await guestsOfProperty(property_id)) await notify(g, { title: 'Notice: ' + title, body, link: '#/notices', key: `notice:${id}:${g}` });
   res.json({ id });
 });
 r.delete('/notices/:id', async (req, res) => {
@@ -350,7 +350,7 @@ r.put('/documents/:id', async (req, res) => {
   const { status, note } = req.body || {};
   if (!['verified', 'rejected', 'pending'].includes(status)) return fail(res, 400, 'Bad status');
   await run('UPDATE documents SET status=?, note=? WHERE id=?', status, note || '', d.id);
-  await notify(d.guest_id, { title: `${d.doc_type} ${status === 'verified' ? 'verified ✅' : status}`, body: note || '', link: '#/documents' });
+  await notify(d.guest_id, { title: `${d.doc_type} ${status === 'verified' ? 'verified' : status}`, body: note || '', link: '#/documents' });
   res.json({ ok: true });
 });
 

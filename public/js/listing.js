@@ -12,7 +12,7 @@ async function publicListing(slug) {
   const sharing = (r) => (r.capacity === 1 ? 'Single' : r.capacity + '-sharing');
   const wa = p.contact_phone ? `https://wa.me/91${p.contact_phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hi, I'm interested in ${p.name}. Is a bed available?`)}` : '';
   $('#app').innerHTML = `<div class="listing">
-    <header class="lhead">${p.has_logo ? `<img class="logo" src="/api/public/logo/${p.owner_id}" alt="">` : '🏠'} <b>${esc(brand)}</b></header>
+    <header class="lhead">${p.has_logo ? `<img class="logo" src="/api/public/logo/${p.owner_id}" alt="">` : logoMark()} <b>${esc(brand)}</b></header>
     ${p.photos.length ? `<div class="gallery">${p.photos.map(id => `<img src="/api/public/photos/${id}" alt="Photo of ${esc(p.name)}" loading="lazy">`).join('')}</div>` : ''}
     <div class="lbody">
       <div class="lmain">
@@ -38,7 +38,7 @@ async function publicListing(slug) {
         <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="error" hidden></div>
         <button class="btn primary block">Send enquiry</button>
-        ${p.contact_phone ? `<div class="row" style="margin-top:.75rem"><a class="btn" href="tel:${esc(p.contact_phone)}">📞 Call</a><a class="btn" target="_blank" rel="noopener" href="${esc(wa)}">💬 WhatsApp</a></div>` : ''}
+        ${p.contact_phone ? `<div class="row" style="margin-top:.75rem"><a class="btn" href="tel:${esc(p.contact_phone)}">${icon('phone')} Call</a><a class="btn" target="_blank" rel="noopener" href="${esc(wa)}">${icon('chat')} WhatsApp</a></div>` : ''}
       </form>
     </div>
     <footer class="muted small lfoot">Managed with PG Manager</footer></div>`;
@@ -48,7 +48,7 @@ async function publicListing(slug) {
     try {
       const r = await fetch(`/api/public/listing/${slug}/enquiry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData(f)) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error);
-      f.innerHTML = `<h2>Thank you! 🙏</h2><p>${esc(brand)} will contact you soon.</p>`;
+      f.innerHTML = `<h2>Thank you</h2><p>${esc(brand)} will contact you soon.</p>`;
     } catch (ex) { err.hidden = false; err.textContent = ex.message; }
   };
 }

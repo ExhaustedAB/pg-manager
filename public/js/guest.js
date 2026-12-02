@@ -1,6 +1,6 @@
-NAV.guest = [['#/', 'My stay', '🏠'], ['#/rent', 'Rent & bills', '💰'], ['#/food', 'Food', '🍽️'], ['#/complaints', 'Complaints', '🛠️'],
-  ['#/leave', 'Leave & outpass', '🧳'], ['#/visitors', 'Visitors', '🚪'], ['#/documents', 'Documents', '📄'], ['#/feedback', 'Feedback', '⭐'],
-  ['#/notices', 'Notices', '📢'], ['#/account', 'Account', '⚙️']];
+NAV.guest = [['#/', 'My stay'], ['#/rent', 'Rent & bills'], ['#/food', 'Food'], ['#/complaints', 'Complaints'],
+  ['#/leave', 'Leave & outpass'], ['#/visitors', 'Visitors'], ['#/documents', 'Documents'], ['#/feedback', 'Feedback'],
+  ['#/notices', 'Notices'], ['#/account', 'Account']];
 
 ROUTES.guest['/'] = async () => {
   const d = await api('/guest/home');
@@ -10,21 +10,21 @@ ROUTES.guest['/'] = async () => {
   const todo = [];
   if (!d.docsCount) todo.push(['file', 'Upload your ID proof', 'Needed for police verification', '#/documents']);
   if (!t.agreement_accepted_at) todo.push(['check', 'Sign your rental agreement', 'Takes a minute — sign with your finger', '#/documents']);
-  shell(`<div class="topbar"><div><h1>Hi, ${esc(state.user.name.split(' ')[0])} 👋</h1><div class="muted">${esc(t.property_name)} · Room ${esc(t.room_no)}</div></div></div>
+  shell(`<div class="topbar"><div><h1>Hi, ${esc(state.user.name.split(' ')[0])}</h1><div class="muted">${esc(t.property_name)} · Room ${esc(t.room_no)}</div></div></div>
     ${todo.length ? `<div class="card todo"><h2>To do</h2>${todo.map(([ic, l, sub, h]) => `<a class="li li-link" href="${h}"><span class="li-l"><span class="sic s-blue">${icon(ic)}</span><span><b>${l}</b><div class="muted small">${sub}</div></span></span><span class="chev">›</span></a>`).join('')}</div>` : ''}
     ${due.length ? `<div class="card due-card"><div class="row between"><div><div class="muted">Amount due (${due.length} bill${due.length > 1 ? 's' : ''})</div>
         <div class="big">${inr(total)}</div><div class="muted">Earliest due ${fmtDate(due[0].due_date)}${due[0].due_date < today() ? ' · <b class="bad-text">overdue</b>' : ''}</div></div>
         <a class="btn primary" href="#/rent">Pay now</a></div></div>`
-      : d.unpaid.length ? `<div class="card">⏳ Your payment is being verified by the owner.</div>` : `<div class="card">✅ All bills paid. Thank you!</div>`}
+      : d.unpaid.length ? `<div class="card status-line">${icon('clock')}<span>Your payment is being verified by the owner.</span></div>` : `<div class="card status-line ok-line">${icon('checkcircle')}<span>All bills paid. Thank you.</span></div>`}
     <div class="grid wide">
       <div class="card"><h2>Today's menu</h2>${d.menuToday.length ? MEALS.map(m => { const x = d.menuToday.find(y => y.meal === m); return x ? `<div class="li"><span class="muted">${cap(m)}</span><span>${esc(x.items)}</span></div>` : ''; }).join('') : '<div class="muted">No menu posted.</div>'}
         <a href="#/food">Weekly menu & skip meals →</a></div>
       <div class="card"><h2>My room</h2>
         <p><b>Room ${esc(t.room_no)}</b> · ${esc(t.room_type)}<br>${inr(t.rent)}/month · Deposit ${inr(t.deposit)}<br><span class="muted">Since ${fmtDate(t.start_date)}</span></p>
         <p class="muted">Roommates: ${d.roommates.map(r => esc(r.name)).join(', ') || 'none'}</p>
-        ${t.planned_exit_date ? `<p>📦 Moving out on <b>${fmtDate(t.planned_exit_date)}</b></p>` : ''}</div>
+        ${t.planned_exit_date ? `<p>Moving out on <b>${fmtDate(t.planned_exit_date)}</b></p>` : ''}</div>
       <div class="card"><h2>Property</h2><p><b>${esc(t.property_name)}</b><br>${esc(t.address)}${t.city ? ', ' + esc(t.city) : ''}</p>
-        <p>Owner: ${esc(t.owner_name)}${t.owner_phone ? `<br><a href="tel:${esc(t.owner_phone)}">📞 ${esc(t.owner_phone)}</a>` : ''}</p></div>
+        <p>Owner: ${esc(t.owner_name)}${t.owner_phone ? `<br><a href="tel:${esc(t.owner_phone)}">${icon('phone')} ${esc(t.owner_phone)}</a>` : ''}</p></div>
       <div class="card"><h2>Latest notices</h2>${d.notices.length ? d.notices.map(n => `<div class="notice"><b>${esc(n.title)}</b><div class="pre">${esc(n.body)}</div><div class="muted">${fmtDate(n.created_at)}</div></div>`).join('') : '<div class="muted">No notices.</div>'}</div>
       <div class="card"><h2>Need something fixed?</h2><p class="muted">${d.openComplaints} open request(s)</p><button class="btn primary" onclick="complaintForm()">Raise a complaint</button></div>
       <div class="card"><h2>Expecting a visitor?</h2><p class="muted">Pre-register them so the gate knows.</p><button class="btn" onclick="visitorForm()">+ Add visitor</button></div>
@@ -42,7 +42,7 @@ ROUTES.guest['/rent'] = async () => {
       <div class="items">${i.items.map(it => `<div><span>${esc(it.description)}</span><span>${inr(it.amount)}</span></div>`).join('')}</div>
       ${i.payment_ref || i.method ? `<div class="muted small">${esc(i.method || '')} ${i.payment_ref ? '· ' + esc(i.payment_ref) : ''} ${i.paid_at ? '· ' + fmtDate(i.paid_at) : ''}</div>` : ''}
       <div class="row" style="margin-top:.5rem">${i.status === 'due' ? `<button class="btn primary" onclick="payRent(${i.id})">Pay ${inr(i.amount)}</button>` : ''}
-        ${i.status === 'paid' ? `<button class="btn sm" onclick="receipt(${i.id})">🧾 Receipt</button>` : ''}</div></div>`).join('')
+        ${i.status === 'paid' ? `<button class="btn sm" onclick="receipt(${i.id})">${icon('receipt')} Receipt</button>` : ''}</div></div>`).join('')
       : `<div class="card">${empty('No bills yet.')}</div>`}`);
 };
 function payRent(id) {
@@ -74,7 +74,7 @@ async function payOnline(i) {
       key: o.key_id, order_id: o.order_id, amount: o.amount, currency: 'INR', name: i.property_name, description: `Rent ${monthName(i.month)}`,
       prefill: { name: o.name, email: o.email, contact: o.phone }, theme: { color: '#2f6fed' },
       handler: async (resp) => {
-        try { await api(`/guest/invoices/${i.id}/razorpay-verify`, { body: resp }); toast('Payment successful ✅'); }
+        try { await api(`/guest/invoices/${i.id}/razorpay-verify`, { body: resp }); toast('Payment successful'); }
         catch (e) { toast('Payment received but not verified yet — it will update shortly'); }
         render();
       },
@@ -118,7 +118,7 @@ ROUTES.guest['/complaints'] = async () => {
     ${list.length ? list.map(c => `<div class="card"><div class="row between"><div>${badge(c.status)} <b>${esc(c.category)}</b></div><span class="muted">${fmtDate(c.created_at)}</span></div>
       <p>${esc(c.description)}</p>${c.owner_note ? `<p class="reply"><b>Owner:</b> ${esc(c.owner_note)}</p>` : ''}
       ${c.status === 'resolved' ? (c.rating ? `<p class="small">Your rating: <span class="stars">${'★'.repeat(c.rating)}${'☆'.repeat(5 - c.rating)}</span></p>`
-        : `<button class="btn sm" onclick="rateComplaint(${c.id})">⭐ Rate how this was handled</button>`) : ''}</div>`).join('')
+        : `<button class="btn sm" onclick="rateComplaint(${c.id})">${icon('star')} Rate how this was handled</button>`) : ''}</div>`).join('')
       : `<div class="card">${empty('No complaints raised. Something broken? Let your owner know.')}</div>`}`);
 };
 function complaintForm() {
@@ -172,7 +172,7 @@ ROUTES.guest['/documents'] = async () => {
     e.preventDefault();
     try {
       if (pad.isEmpty()) throw new Error('Please sign in the box');
-      await api('/guest/agreement/accept', { body: { ...formData(f), signature: pad.toDataURL() } }); toast('Agreement signed ✅'); render();
+      await api('/guest/agreement/accept', { body: { ...formData(f), signature: pad.toDataURL() } }); toast('Agreement signed'); render();
     }
     catch (ex) { const er = $('.error', f); er.hidden = false; er.textContent = ex.message; }
   };
@@ -215,7 +215,7 @@ ROUTES.guest['/leave'] = async () => {
   const list = await api('/guest/outpasses');
   shell(`<div class="topbar"><h1>Leave & outpass</h1><button class="btn primary" onclick="outpassForm()">${icon('plus')} New request</button></div>
     <p class="muted">Going home or staying out late? Ask here. When leave is approved, your meals for those days are cancelled automatically.</p>
-    <div class="card">${list.length ? list.map(o => `<div class="li"><div><b>${o.kind === 'leave' ? '🧳 Leave' : '🌙 Outpass'}</b> ${badge(o.status === 'pending' ? 'awaiting' : o.status)}
+    <div class="card">${list.length ? list.map(o => `<div class="li"><div><b>${o.kind === 'leave' ? 'Leave' : 'Outpass'}</b> ${badge(o.status === 'pending' ? 'awaiting' : o.status)}
         <div class="muted small">${fmtDate(o.from_date)}${o.to_date !== o.from_date ? ' → ' + fmtDate(o.to_date) : ''}${o.reason ? ' · ' + esc(o.reason) : ''}${o.owner_note ? ' · Owner: ' + esc(o.owner_note) : ''}</div></div>
         ${o.status === 'pending' ? `<button class="btn sm" onclick="cancelOutpass(${o.id})">Cancel</button>` : ''}</div>`).join('') : empty('No requests yet.')}</div>`);
 };
@@ -242,7 +242,7 @@ ROUTES.guest['/feedback'] = async () => {
     ${items.filter(f => f.month !== month).length ? `<div class="card"><h2>Earlier months</h2>${items.filter(f => f.month !== month).map(f => `<div class="li"><span>${monthName(f.month)}</span><span class="stars">${'★'.repeat(f.overall)}${'☆'.repeat(5 - f.overall)}</span></div>`).join('')}</div>` : ''}`);
   $('#fbf').onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/guest/feedback', { body: formData(e.target) }); toast('Thank you! 🙏'); render(); }
+    try { await api('/guest/feedback', { body: formData(e.target) }); toast('Feedback saved — thank you'); render(); }
     catch (ex) { const er = $('#fbf .error'); er.hidden = false; er.textContent = ex.message; }
   };
 };

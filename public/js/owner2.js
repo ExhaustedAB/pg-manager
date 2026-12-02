@@ -14,9 +14,9 @@ ROUTES.owner['/leads'] = async () => {
   const listed = props.filter(p => p.listed && p.slug);
   shell(`<div class="topbar"><h1>Leads & bookings</h1><button class="btn primary" onclick="leadForm()">${icon('plus')} Add enquiry</button></div>
     <div class="grid">${LEAD_STAGES.map(([st, l]) => `<a class="card stat link" href="#/leads?show=${st}"><div class="label">${l}</div><div class="value">${count(st)}</div></a>`).join('')}</div>
-    ${listed.length ? `<div class="card small">🌐 Enquiries from your public page${listed.length > 1 ? 's' : ''} arrive here automatically: ${listed.map(p => `<a target="_blank" rel="noopener" href="/#/listing/${esc(p.slug)}">${esc(p.name)}</a>
+    ${listed.length ? `<div class="card small note-line">${icon('globe')} Enquiries from your public page${listed.length > 1 ? 's' : ''} arrive here automatically: ${listed.map(p => `<a target="_blank" rel="noopener" href="/#/listing/${esc(p.slug)}">${esc(p.name)}</a>
       <button class="btn sm" onclick="shareListing(${p.id})">Share</button>`).join(' · ')}</div>`
-      : `<div class="card small">💡 Turn on a <b>public listing page</b> in a property's Settings — people can see rooms, rent and photos and send enquiries straight here.</div>`}
+      : `<div class="card small note-line">${icon('info')} Turn on a <b>public listing page</b> in a property's Settings — people can see rooms, rent and photos and send enquiries straight here.</div>`}
     <div class="card row">${rows.length > 4 ? filterBox('Search leads…', '.main tbody tr') : ''}<select class="auto" onchange="location.hash='#/leads?show='+this.value">${[['open', 'Open leads'], ...LEAD_STAGES.map(([v, l]) => [v, l]), ['all', 'All']].map(([v, l]) => `<option value="${v}" ${v === show ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="card table-wrap">${rows.length ? `<table><thead><tr><th>Name</th><th>Looking for</th><th>Source</th><th>Stage</th><th></th></tr></thead><tbody>
       ${rows.map(l => `<tr><td><b>${esc(l.name)}</b><div class="muted small">${esc(l.phone)}${l.email ? '<br>' + esc(l.email) : ''}</div></td>
@@ -24,7 +24,7 @@ ROUTES.owner['/leads'] = async () => {
           ${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ''}</td>
         <td>${esc(l.source)}<div class="muted small">${fmtDate(l.created_at)}</div></td>
         <td>${leadBadge(l.status)}${l.visit_on && l.status === 'visit' ? `<div class="muted small">Visit ${fmtDate(l.visit_on)}</div>` : ''}</td>
-        <td><div class="row">${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}">📞</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(l.phone.replace(/\D/g, '').slice(-10))}">💬</a>` : ''}
+        <td><div class="row">${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}" aria-label="Call">${icon('phone')}</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(l.phone.replace(/\D/g, '').slice(-10))}" aria-label="WhatsApp">${icon('chat')}</a>` : ''}
           <button class="btn sm" onclick="leadForm(${l.id})">Update</button>
           ${!['booked', 'lost'].includes(l.status) && can('guests') ? `<button class="btn sm primary" onclick="bookLead(${l.id})">Book bed</button>` : ''}</div></td></tr>`).join('')}
       </tbody></table>` : empty('No leads here. Add walk-ins and phone enquiries, or share your public page.')}</div>`);
@@ -51,8 +51,8 @@ function shareListing(pid) {
   const { slug, name } = store.props.find(p => p.id === pid);
   const url = `${location.origin}/#/listing/${slug}`;
   modal('Share your listing', `<div class="creds">${esc(url)}</div>
-    <div class="row"><button type="button" class="btn" onclick="navigator.clipboard.writeText($('.creds').textContent).then(() => toast('Link copied'))">📋 Copy link</button>
-    <a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${name} — see rooms, rent and photos, and book a visit: ${url}`)}">💬 Share on WhatsApp</a></div>
+    <div class="row"><button type="button" class="btn" onclick="navigator.clipboard.writeText($('.creds').textContent).then(() => toast('Link copied'))">${icon('copy')} Copy link</button>
+    <a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${name} — see rooms, rent and photos, and book a visit: ${url}`)}">${icon('chat')} Share on WhatsApp</a></div>
     <p class="muted small">Post it on your Google Business profile, Instagram bio, OLX / NoBroker ads and WhatsApp groups.</p>`, { noFooter: true });
 }
 
@@ -97,11 +97,11 @@ ROUTES.owner['/tasks'] = async () => {
       <span class="muted small">Tip: set "repeat every" for routine jobs like AC servicing, water tank cleaning or pest control.</span></div>
     <div class="card">${rows.length ? rows.map(t => `<div class="li task ${t.status === 'done' ? 'dim' : ''}">
         <div><label class="check" style="margin:0"><input type="checkbox" ${t.status === 'done' ? 'checked' : ''} onchange="setTask(${t.id}, this.checked ? 'done' : 'open')"> <b>${esc(t.title)}</b></label>
-          <div class="muted small">${[t.property_name, t.staff_name ? '👷 ' + t.staff_name : '', t.repeat_days ? `🔁 every ${t.repeat_days} days` : '', t.complaint_id ? '🛠️ from a complaint' : ''].filter(Boolean).map(esc).join(' · ')}</div>
+          <div class="muted small">${[t.property_name, t.staff_name ? 'Assigned to ' + t.staff_name : '', t.repeat_days ? `Repeats every ${t.repeat_days} days` : '', t.complaint_id ? 'From a complaint' : ''].filter(Boolean).map(esc).join(' · ')}</div>
           ${t.details ? `<div class="small">${esc(t.details)}</div>` : ''}</div>
         <div class="right">${t.due_date ? `<div class="${t.status !== 'done' && t.due_date < today() ? 'bad-text' : 'muted'} small">${t.status !== 'done' && t.due_date < today() ? 'Overdue · ' : 'Due '}${fmtDate(t.due_date)}</div>` : ''}
           ${t.status === 'open' ? `<button class="btn sm" onclick="setTask(${t.id}, 'in_progress')">Start</button>` : t.status === 'in_progress' ? '<span class="badge warn">In progress</span>' : ''}
-          <button class="btn sm" onclick="taskForm(${t.id})">Edit</button></div></div>`).join('') : empty('Nothing to do 🎉')}</div>`);
+          <button class="btn sm" onclick="taskForm(${t.id})">Edit</button></div></div>`).join('') : empty('Nothing to do')}</div>`);
 };
 async function taskForm(id, complaintId) {
   if (!store.staff) store.staff = await api('/owner/staff');
@@ -121,13 +121,13 @@ async function taskForm(id, complaintId) {
 }
 async function setTask(id, status) {
   const r = await api(`/owner/tasks/${id}`, { method: 'PUT', body: { status } });
-  toast(status === 'done' ? (r.next ? 'Done — next one scheduled 🔁' : 'Done ✅') : 'Updated');
+  toast(status === 'done' ? (r.next ? 'Done — next one scheduled' : 'Marked done') : 'Updated');
   render();
 }
 async function deleteTask(id) { if (await confirmBox('Delete this task?', { ok: 'Delete', danger: true })) { await api(`/owner/tasks/${id}`, { method: 'DELETE' }); closeModal(); render(); } }
 
 // ===================== gate & attendance =====================
-const gateTabs = (tab) => `<div class="topbar"><h1>Gate & attendance</h1></div><div class="tabs-row">${[['requests', '🧳 Leave & outpass'], ['attendance', '📋 Roll call'], ['visitors', '🚪 Visitors']]
+const gateTabs = (tab) => `<div class="topbar"><h1>Gate & attendance</h1></div><div class="tabs-row">${[['requests', 'Leave & outpass'], ['attendance', 'Roll call'], ['visitors', 'Visitors']]
   .map(([k, l]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/gate?tab=${k}">${l}</a>`).join('')}</div>`;
 ROUTES.owner['/gate'] = async () => {
   const tab = params().get('tab') || 'requests';
@@ -189,7 +189,7 @@ async function teamForm(staffId) {
     { submit: m.user_id ? 'Save access' : 'Create login', onSubmit: async (d) => {
       const permissions = Object.keys(MODULE_LABELS).filter(k => d['perm_' + k]);
       const r = await api(`/owner/team/${staffId}`, { body: { email: d.email, permissions } });
-      if (r.tempPassword) setTimeout(() => modal('Login created ✅', `<p>Share these with <b>${esc(m.name)}</b>:</p>
+      if (r.tempPassword) setTimeout(() => modal('Login created', `<p>Share these with <b>${esc(m.name)}</b>:</p>
         <div class="creds">Website: <b>${esc(location.origin)}</b><br>Email: <b>${esc(d.email)}</b><br>Password: <b>${esc(r.tempPassword)}</b></div>
         ${m.phone ? `<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/91${esc(m.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Your PG Manager login:\n${location.origin}\nEmail: ${d.email}\nPassword: ${r.tempPassword}`)}">Send on WhatsApp</a>` : ''}`), 50);
       else toast('Access updated');
@@ -264,7 +264,7 @@ async function loadSampleData() {
     await getProps();
     if (location.hash !== '#/' && location.hash !== '') { history.replaceState(null, '', location.pathname + '#/'); }
     await render();                       // dashboard behind the message already shows the sample PG
-    modal('Sample data loaded ✅', `<p><b>Green Valley PG (sample)</b> is ready, with rooms, guests, six months of bills, staff, leads and tasks.</p>
+    modal('Sample data loaded', `<p><b>Green Valley PG (sample)</b> is ready, with rooms, guests, six months of bills, staff, leads and tasks.</p>
       <p>To see the <b>guest app</b>, log out and log in as a sample guest:</p>
       <div class="creds">Email: <b>${esc(r.guest_login.email)}</b><br>Password: <b>${esc(r.guest_login.password)}</b></div>
       <p class="muted small">Note this password down — it is shown only once. Remove everything later from Account → Sample data.</p>`, { submit: 'Explore', onSubmit: async () => {} });

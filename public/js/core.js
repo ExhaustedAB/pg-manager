@@ -103,30 +103,38 @@ function logout() {
 
 function authPage(mode = 'login') {
   const demo = state.config.demo && mode === 'login';
+  const login = mode === 'login';
   $('#app').innerHTML = `<div class="auth">
-    <section class="auth-hero">
-      <div class="auth-logo">${icon('home')} PG Manager</div>
-      <h1>Run your PG from your phone.</h1>
-      <p>Rent, bookings, food, complaints and staff in one place — and a simple app for every guest.</p>
-      <ul>${[['wallet', 'Automatic rent bills, reminders & late fees'], ['target', 'Enquiries and bookings from your own listing page'], ['users', 'Guest app for payments, meals, leave and complaints'], ['chart', 'Profit, dues and occupancy at a glance']]
-        .map(([i, t]) => `<li>${icon(i)}<span>${t}</span></li>`).join('')}</ul>
+    <section class="auth-side">
+      <div class="auth-brand">${logoMark()}<span>PG Manager</span></div>
+      <div class="auth-copy">
+        <h1>The rent book for paying-guest homes.</h1>
+        <p>Bills, payments, rooms and residents — kept straight for you, your staff and every guest.</p>
+      </div>
+      <div class="receipt-card" aria-hidden="true">
+        <div class="rc-head"><span>Sunrise PG · Room 101</span><span class="badge ok">Paid</span></div>
+        <div class="rc-line"><span>Rent, December</span><span>₹8,500</span></div>
+        <div class="rc-line"><span>Electricity, 50 units</span><span>₹450</span></div>
+        <div class="rc-line rc-total"><span>Total</span><span>₹8,950</span></div>
+        <div class="rc-foot">UPI · 4 Dec · receipt sent to guest</div>
+      </div>
+      <p class="auth-foot">For PG owners, their staff and their guests.</p>
     </section>
-    <section class="auth-form"><div class="card">
-      <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" class="${mode === 'login' ? 'on' : ''}" data-mode="login">Log in</button>
-        <button type="button" role="tab" aria-selected="${mode === 'register'}" class="${mode === 'register' ? 'on' : ''}" data-mode="register">New owner</button></div>
-      <h2>${mode === 'login' ? 'Welcome back' : 'Create your owner account'}</h2>
-      <p class="muted small">${mode === 'login' ? 'Owners, team members and guests all log in here.' : 'Free to start. Guests get their login from you.'}</p>
+    <section class="auth-main"><div class="auth-panel">
+      <div class="auth-brand mobile-only">${logoMark()}<span>PG Manager</span></div>
+      <h2>${login ? 'Log in' : 'Create an owner account'}</h2>
+      <p class="muted">${login ? 'Owners, staff and guests all log in here.' : 'Set up your PG in a few minutes. Guests get their login from you.'}</p>
       <form id="authform">
-        ${mode === 'register' ? `<div class="field"><label for="f-name">Full name</label><input id="f-name" name="name" required autocomplete="name"></div>
-          <div class="field"><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" inputmode="tel" autocomplete="tel"></div>` : ''}
+        ${login ? '' : `<div class="field"><label for="f-name">Full name</label><input id="f-name" name="name" required autocomplete="name"></div>
+          <div class="field"><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" inputmode="tel" autocomplete="tel"></div>`}
         <div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" required autocomplete="email"></div>
-        <div class="field"><label for="f-pw">Password</label><div class="pw"><input id="f-pw" name="password" type="password" required minlength="6" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}">
+        <div class="field"><label for="f-pw">Password</label><div class="pw"><input id="f-pw" name="password" type="password" required minlength="6" autocomplete="${login ? 'current-password' : 'new-password'}">
           <button type="button" class="icon-btn" id="pwtoggle" aria-label="Show password">${icon('eye')}</button></div></div>
         <div class="error" hidden></div>
-        <button class="btn primary block lg">${mode === 'login' ? 'Log in' : 'Create account'}</button>
+        <button class="btn primary block lg">${login ? 'Log in' : 'Create account'}</button>
       </form>
-      ${demo ? `<div class="demo"><b>Try the demo</b>
-        <div class="row"><button type="button" class="btn sm" data-demo="owner@demo.com|owner123">Owner demo</button><button type="button" class="btn sm" data-demo="guest@demo.com|guest123">Guest demo</button></div></div>` : ''}
+      <p class="auth-switch">${login ? 'New PG owner?' : 'Already have an account?'} <button type="button" class="linkish" data-mode="${login ? 'register' : 'login'}">${login ? 'Create an account' : 'Log in'}</button></p>
+      ${demo ? `<div class="demo"><span class="muted">Try the demo:</span> <button type="button" class="linkish" data-demo="owner@demo.com|owner123">as owner</button> · <button type="button" class="linkish" data-demo="guest@demo.com|guest123">as guest</button></div>` : ''}
     </div></section>
   </div>`;
   $$('[data-mode]').forEach(b => b.onclick = () => authPage(b.dataset.mode));
@@ -145,7 +153,7 @@ function authPage(mode = 'login') {
 }
 
 // ---------------- shell ----------------
-const NAV = { owner: [], guest: [] };   // filled by owner.js / guest.js: [hash, label, icon, section]
+const NAV = { owner: [], guest: [] };   // filled by owner.js / guest.js: [hash, label, section]
 const ROUTES = { owner: {}, guest: {} };
 let unread = 0;
 
@@ -161,9 +169,10 @@ function applyBrand() {
   else { root.style.setProperty('--primary', ''); root.style.setProperty('--series-1', ''); }
   document.title = b?.brand_name || 'PG Manager';
 }
+const logoMark = () => `<svg class="logo logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M10 26V13a6 6 0 0 1 12 0v13" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="18.6" cy="19.6" r="1.5" fill="#fff"/></svg>`;
 const brandBlock = (logoOnly) => {
   const b = state.user.brand;
-  const logo = b?.has_logo ? `<img class="logo" src="/api/public/logo/${b.owner_id}" alt="">` : `<span class="logo logo-ic">${icon('home')}</span>`;
+  const logo = b?.has_logo ? `<img class="logo" src="/api/public/logo/${b.owner_id}" alt="">` : logoMark();
   return logoOnly ? logo : `${logo}<span>${esc(b?.brand_name || 'PG Manager')}</span>`;
 };
 
@@ -178,7 +187,7 @@ const NAV_GROUPS = { owner: [['', ['#/', '#/reports']], ['People', ['#/guests', 
 const TABS = { owner: ['#/', '#/guests', '#/rent', '#/tasks', '#/gate', '#/complaints'], guest: ['#/', '#/rent', '#/food', '#/complaints'] };
 
 function shell(content, { title } = {}) {
-  const role = state.user.role, ar = appRole(), nav = NAV[ar].filter(n => can(n[3]));
+  const role = state.user.role, ar = appRole(), nav = NAV[ar].filter(n => can(n[2]));
   const route = (location.hash.split('?')[0] || '#/').replace(/^#?$/, '#/');
   const cur = route === '#/notifications' ? route : nav.slice().reverse().find(([h]) => h === '#/' ? route === '#/' : route.startsWith(h))?.[0];
   const curLabel = title || nav.find(([h]) => h === cur)?.[1] || (route === '#/notifications' ? 'Notifications' : '');
@@ -240,7 +249,7 @@ function accountPage() {
       <div class="field"><label>New password</label><input type="password" name="next" required minlength="6" autocomplete="new-password"></div>
       <div class="error" hidden></div><button class="btn primary">Update password</button></form></div>
     <div class="card"><h2>Install the app</h2><p class="muted">Add PG Manager to your phone's home screen — it opens full-screen like a normal app.</p>
-      <button class="btn" id="installBtn" ${window._installPrompt ? '' : 'hidden'}>📲 Install app</button>
+      <button class="btn" id="installBtn" ${window._installPrompt ? '' : 'hidden'}>${icon('download')} Install app</button>
       <p class="muted" id="installHint" ${window._installPrompt ? 'hidden' : ''}>On Android Chrome: menu ⋮ → <b>Add to Home screen</b>. On iPhone Safari: Share → <b>Add to Home Screen</b>.</p>
       <button class="btn" onclick="logout()">Log out</button></div>
     ${isOwner() && typeof brandingCard === 'function' ? brandingCard() : ''}</div>`);
@@ -274,8 +283,8 @@ function agreementHtml(t) {
     </ol>
     <div class="sign">${t.agreement_accepted_at
       ? `${t.has_signature ? `<img class="sigimg" data-sig="${t.id}" alt="Signature of ${esc(t.agreement_signed_name)}">` : ''}
-         ✅ Electronically signed by <b>${esc(t.agreement_signed_name)}</b> on ${fmtTime(t.agreement_accepted_at)}${t.agreement_ip ? ` from IP ${esc(t.agreement_ip)}` : ''}.`
-      : '⏳ Not yet accepted by the Licensee.'}</div>
+         Electronically signed by <b>${esc(t.agreement_signed_name)}</b> on ${fmtTime(t.agreement_accepted_at)}${t.agreement_ip ? ` from IP ${esc(t.agreement_ip)}` : ''}.`
+      : 'Not yet signed by the Licensee.'}</div>
   </article>`;
 }
 // signature images need the login token, so they are fetched and shown as data URLs
@@ -434,6 +443,16 @@ const ICONS = {
   checkcircle: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
   bolt: '<path d="M13 2.5 4.5 13.5h6.5L10 21.5l8.5-11H12z"/>',
   dot: '<circle cx="12" cy="12" r="2"/>',
+  phone: '<path d="M6.5 3.5h3l1.5 4.5-2 1.3a11 11 0 0 0 5.7 5.7l1.3-2 4.5 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+  chat: '<path d="M20.5 12a8.5 8.5 0 0 1-12.4 7.5L3.5 20.5l1.1-4.3A8.5 8.5 0 1 1 20.5 12z"/>',
+  edit: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/>',
+  refresh: '<path d="M20 11.5A8 8 0 0 0 5.6 7M4 4v4h4M4 12.5A8 8 0 0 0 18.4 17M20 20v-4h-4"/>',
+  swap: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+  camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2.5h6L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n] || ICONS.dot}</svg>`;
 
@@ -486,7 +505,10 @@ function enhance(root) {
   $$('.table-wrap > table:not(.menu):not(.calc)', root).forEach(t => {
     t.classList.add('rtable');
     const heads = $$('thead th', t).map(th => th.textContent.trim());
-    $$('tbody tr', t).forEach(tr => [...tr.children].forEach((td, i) => { if (heads[i] && !td.dataset.label) td.dataset.label = heads[i]; }));
+    $$('tbody tr', t).forEach(tr => [...tr.children].forEach((td, i) => {
+      if (heads[i] && !td.dataset.label) td.dataset.label = heads[i];
+      if (!td.querySelector(':scope > .cell') && td.childNodes.length) { const w = document.createElement('div'); w.className = 'cell'; w.append(...td.childNodes); td.append(w); }
+    }));
   });
   $$('input[data-filter]', root).forEach(inp => {
     inp.oninput = () => {
