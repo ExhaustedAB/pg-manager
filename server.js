@@ -8,7 +8,37 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY ? +process.env.TRUST_PROXY || process.env.TRUST_PROXY : 'loopback');
 // keep the raw body for webhook signature checks; 8 MB allows a 5 MB document upload as base64
 app.use(express.json({ limit: '8mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = buf.toString('utf8'); } }));
-app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); next(); });
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');           // reset-link tokens in the URL never leak to other sites
+  res.setHeader('X-Frame-Options', 'DENY');                  // no clickjacking inside other sites' frames
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), payment=(self "https://checkout.razorpay.com")');
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+// Input guard for every API call: text can't be huge (uploads excepted), and date/month fields must be real dates.
+const BIG_FIELDS = new Set(['data', 'signature', 'logo']);
+const DATE_KEY = /(^|_)date$|_on$/, MONTH_KEY = /(^|_)month$/;
+const realDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().startsWith(v);
+function badInput(v, key = '', depth = 0) {
+  if (depth > 5) return 'Request is too deeply nested';
+  if (typeof v === 'string') {
+    if (!BIG_FIELDS.has(key) && v.length > 5000) return 'Text is too long (5,000 characters max)';
+    if (v && DATE_KEY.test(key) && !realDate(v)) return 'Enter a valid date';
+    if (v && MONTH_KEY.test(key) && !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) return 'Enter a valid month';
+    return null;
+  }
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) { const e = badInput(x, Array.isArray(v) ? key : k, depth + 1); if (e) return e; }
+  }
+  return null;
+}
+app.use('/api', (req, res, next) => {
+  const e = badInput(req.body) || badInput(req.query);
+  return e ? res.status(400).json({ error: e }) : next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/api', require('./routes/common'));

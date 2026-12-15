@@ -94,10 +94,13 @@ function saveSession(token, user) {
   state.token = token; state.user = user;
   try { localStorage.setItem('pg_token', token); localStorage.setItem('pg_user', JSON.stringify(user)); } catch {}
 }
-function logout() {
-  if (state.token) fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + state.token } });
+function clearSession() {
   state.token = null; state.user = null;
   try { localStorage.removeItem('pg_token'); localStorage.removeItem('pg_user'); } catch {}
+}
+function logout() {
+  if (state.token) fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + state.token } }).catch(() => {});
+  clearSession();
   history.replaceState(null, '', location.pathname); render();
 }
 
@@ -130,6 +133,7 @@ function authPage(mode = 'login') {
         <div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" required autocomplete="email"></div>
         <div class="field"><label for="f-pw">Password</label><div class="pw"><input id="f-pw" name="password" type="password" required minlength="6" autocomplete="${login ? 'current-password' : 'new-password'}">
           <button type="button" class="icon-btn" id="pwtoggle" aria-label="Show password">${icon('eye')}</button></div></div>
+        ${login ? '<p class="forgot-row"><button type="button" class="linkish" id="forgotBtn">Forgot password?</button></p>' : ''}
         <div class="error" hidden></div>
         <button class="btn primary block lg">${login ? 'Log in' : 'Create account'}</button>
       </form>
@@ -138,6 +142,7 @@ function authPage(mode = 'login') {
     </div></section>
   </div>`;
   $$('[data-mode]').forEach(b => b.onclick = () => authPage(b.dataset.mode));
+  if ($('#forgotBtn')) $('#forgotBtn').onclick = () => forgotPage($('#f-email').value);
   $('#pwtoggle').onclick = () => { const i = $('#f-pw'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('#pwtoggle').setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
   $$('[data-demo]').forEach(b => b.onclick = () => { const [e, p] = b.dataset.demo.split('|'); $('#f-email').value = e; $('#f-pw').value = p; $('#authform').requestSubmit(); });
   $('#authform').onsubmit = async (e) => {
@@ -149,6 +154,48 @@ function authPage(mode = 'login') {
       const r = await api('/login', { body: { email: d.email, password: d.password } });
       saveSession(r.token, r.user); try { Object.assign(state.user, await api('/me')); saveSession(state.token, state.user); } catch {} history.replaceState(null, '', location.pathname + '#/'); render();
     } catch (ex) { err.hidden = false; err.textContent = ex.message; btn.disabled = false; }
+  };
+}
+
+// ---------------- forgot / reset password ----------------
+function authShell(inner) {
+  $('#app').innerHTML = `<div class="auth"><section class="auth-main" style="grid-column:1/-1"><div class="auth-panel">
+    <div class="auth-brand">${logoMark()}<span>Sparoo</span></div>${inner}</div></section></div>`;
+}
+function forgotPage(prefill = '') {
+  const emailOn = !!state.config.channels?.email, support = state.config.support;
+  authShell(`<h2>Forgot your password?</h2>
+    <p class="muted"><b>Guests and staff:</b> ask your PG owner — they can set a new password for you from the app in one tap.</p>
+    ${emailOn ? `<p class="muted"><b>Owners:</b> enter your email and we'll send you a link to choose a new password.</p>
+    <form id="fform"><div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" required autocomplete="email" value="${esc(prefill)}"></div>
+      <div class="error" hidden></div><button class="btn primary block lg">Send reset link</button></form>`
+    : `<p class="muted"><b>Owners:</b> email reset isn't switched on for this site yet.${support ? ` Contact support: <b>${esc(support)}</b>.` : ' Contact the Sparoo team to reset it.'}</p>`}
+    <p class="auth-switch"><button type="button" class="linkish" id="backLogin">← Back to log in</button></p>`);
+  $('#backLogin').onclick = () => authPage();
+  const f = $('#fform');
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault(); const btn = $('#fform button'); btn.disabled = true; const err = $('.error'); err.hidden = true;
+    const email = formData(f).email || '';
+    try {
+      await api('/forgot', { body: { email } });
+      authShell(`<h2>Check your email</h2><p class="muted">If <b>${esc(email)}</b> has a Sparoo account, a reset link is on its way. It works for 30 minutes. Check your spam folder too.</p>
+        <p class="auth-switch"><button type="button" class="linkish" id="backLogin">← Back to log in</button></p>`);
+      $('#backLogin').onclick = () => authPage();
+    } catch (ex) { err.hidden = false; err.textContent = ex.message; btn.disabled = false; }
+  };
+}
+function resetPage(token) {
+  authShell(`<h2>Choose a new password</h2>
+    <form id="rform"><div class="field"><label for="r-pw">New password</label><input id="r-pw" name="password" type="password" required minlength="6" autocomplete="new-password"></div>
+      <div class="field"><label for="r-pw2">Type it again</label><input id="r-pw2" name="password2" type="password" required minlength="6" autocomplete="new-password"></div>
+      <div class="error" hidden></div><button class="btn primary block lg">Save new password</button></form>`);
+  $('#rform').onsubmit = async (e) => {
+    e.preventDefault(); const d = formData(e.target), err = $('.error'); err.hidden = true;
+    if (d.password !== d.password2) { err.hidden = false; err.textContent = 'The two passwords don’t match'; return; }
+    try {
+      await api('/reset', { body: { token, password: d.password } });
+      history.replaceState(null, '', location.pathname); authPage(); toast('Password changed — log in with your new password');
+    } catch (ex) { err.hidden = false; err.textContent = ex.message; }
   };
 }
 
@@ -259,7 +306,7 @@ function accountPage() {
     try { await fn(formData(e.target), e.target); } catch (ex) { er.hidden = false; er.textContent = ex.message; }
   };
   handle('#prof', async (d) => { await api('/me', { method: 'PUT', body: d }); Object.assign(state.user, (await api('/me'))); saveSession(state.token, state.user); toast('Profile saved'); });
-  handle('#pw', async (d, f) => { await api('/change-password', { body: d }); f.reset(); toast('Password updated'); });
+  handle('#pw', async (d, f) => { await api('/change-password', { body: d }); f.reset(); toast('Password updated — other devices were logged out'); });
   const ib = $('#installBtn'); if (ib) ib.onclick = async () => { window._installPrompt.prompt(); await window._installPrompt.userChoice; window._installPrompt = null; ib.hidden = true; };
 }
 
@@ -380,6 +427,8 @@ function wireCharts() {
 async function render() {
   const lm = (location.hash.slice(1) || '').match(/^\/listing\/([a-z0-9-]+)/);
   if (lm) return publicListing(lm[1]);
+  const rm = location.hash.match(/^#\/reset\?token=([a-f0-9]{64})$/);
+  if (rm) { if (state.token) clearSession(); return resetPage(rm[1]); }
   if (!state.token) return authPage();
   const role = appRole();
   applyBrand();

@@ -196,6 +196,28 @@ r.post('/team/:staffId', async (req, res) => {
   await run('UPDATE staff SET user_id=? WHERE id=?', uid, s.id);
   res.json({ ok: true, tempPassword });
 });
+// owner sets a fresh temporary password for a guest (guests can't reset by email without it)
+r.post('/guests/:guestId/reset-password', async (req, res) => {
+  const g = await ownedGuest(req.ownerId, req.params.guestId);
+  if (!g) return fail(res, 404, 'Guest not found');
+  const tempPassword = crypto.randomBytes(4).toString('hex');
+  await tx(async (x) => {
+    await x.run('UPDATE users SET password_hash=? WHERE id=?', hashPassword(tempPassword), g.id);
+    await x.run('DELETE FROM sessions WHERE user_id=?', g.id);
+  });
+  res.json({ ok: true, email: g.email, tempPassword });
+});
+r.post('/team/:staffId/reset-password', async (req, res) => {
+  const s = await one('SELECT * FROM staff WHERE id=? AND owner_id=?', id(req.params.staffId), req.ownerId);
+  const u = s?.user_id && await one('SELECT id, email, password_hash FROM users WHERE id=?', s.user_id);
+  if (!u || String(u.password_hash).startsWith('disabled:')) return fail(res, 404, 'This person has no active login');
+  const tempPassword = crypto.randomBytes(5).toString('hex');
+  await tx(async (x) => {
+    await x.run('UPDATE users SET password_hash=? WHERE id=?', hashPassword(tempPassword), u.id);
+    await x.run('DELETE FROM sessions WHERE user_id=?', u.id);
+  });
+  res.json({ ok: true, email: u.email, tempPassword });
+});
 r.delete('/team/:staffId', async (req, res) => {
   const s = await one('SELECT * FROM staff WHERE id=? AND owner_id=?', id(req.params.staffId), req.ownerId);
   if (!s?.user_id) return fail(res, 404, 'Not found');

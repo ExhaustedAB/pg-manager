@@ -525,3 +525,6 @@ td > .cell { min-width: 0; }
 }
 @media (max-width: 700px) { .card.table-wrap { box-shadow: none; } }
 .side .count { box-shadow: none; }
+
+.forgot-row { margin: -.35rem 0 .75rem; text-align: right; font-size: .9rem; }
+.auth-panel > .auth-brand + h2 { margin-top: 22px; }

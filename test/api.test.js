@@ -442,3 +442,99 @@ test('sample data: loads into a real account, guest login works, removal leaves 
   // can be loaded again after removal
   assert.equal((await call('POST', '/owner/sample', o, {})).status, 200);
 });
+
+test('forgot password: generic answer, one-time 30-minute link, logs out everywhere', async () => {
+  const limiter = require('../lib/ratelimit'); limiter.reset();
+  const sent = [];
+  const notifyMod = require('../lib/notify');
+  // pretend email is configured and capture the message instead of sending it
+  process.env.BREVO_API_KEY = 'x'; process.env.MAIL_FROM = 'no-reply@example.com';
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).startsWith('https://api.brevo.com')) { sent.push(JSON.parse(opts.body)); return new Response('{}', { status: 201 }); }
+    return realFetch(url, opts);
+  };
+  try {
+    assert.equal(notifyMod.channels().email, true);
+    await call('POST', '/register', null, { name: 'Forgetful Owner', email: 'forget@x.com', password: 'oldpass1' });
+    const oldTok = await login('forget@x.com', 'oldpass1');
+    // unknown email gets the same answer and no email
+    const unknown = await call('POST', '/forgot', null, { email: 'nobody@x.com' });
+    assert.equal(unknown.status, 200); assert.equal(sent.length, 0);
+    assert.equal((await call('POST', '/forgot', null, { email: 'FORGET@x.com' })).status, 200);
+    await new Promise(r => setTimeout(r, 50));
+    assert.equal(sent.length, 1); assert.equal(sent[0].to[0].email, 'forget@x.com');
+    const token = sent[0].textContent.match(/reset\?token=([a-f0-9]{64})/)[1];
+    // token is stored hashed, never in plain text
+    assert.equal((await one('SELECT COUNT(*) c FROM password_resets WHERE token_hash=?', token)).c, 0);
+    assert.equal((await call('POST', '/reset', null, { token, password: '123' })).status, 400);
+    assert.equal((await call('POST', '/reset', null, { token: 'f'.repeat(64), password: 'newpass1' })).status, 400);
+    assert.equal((await call('POST', '/reset', null, { token, password: 'newpass1' })).status, 200);
+    assert.equal((await call('POST', '/reset', null, { token, password: 'again123' })).status, 400);   // single use
+    assert.equal((await call('GET', '/me', oldTok)).status, 401);                                     // old sessions ended
+    assert.equal((await call('POST', '/login', null, { email: 'forget@x.com', password: 'oldpass1' })).status, 401);
+    assert.ok(await login('forget@x.com', 'newpass1'));
+    // an expired link is refused
+    await call('POST', '/forgot', null, { email: 'forget@x.com' }); await new Promise(r => setTimeout(r, 50));
+    const t2 = sent[1].textContent.match(/token=([a-f0-9]{64})/)[1];
+    await run(`UPDATE password_resets SET expires_at='2000-01-01 00:00:00' WHERE used_at IS NULL`);
+    assert.equal((await call('POST', '/reset', null, { token: t2, password: 'newpass2' })).status, 400);
+  } finally { global.fetch = realFetch; delete process.env.BREVO_API_KEY; delete process.env.MAIL_FROM; limiter.reset(); }
+});
+
+test('login is rate limited after repeated wrong passwords', async () => {
+  const limiter = require('../lib/ratelimit'); limiter.reset();
+  for (let i = 0; i < 8; i++) assert.equal((await call('POST', '/login', null, { email: 'owner@demo.com', password: 'wrong' })).status, 401);
+  assert.equal((await call('POST', '/login', null, { email: 'owner@demo.com', password: 'owner123' })).status, 429);
+  limiter.reset();
+  assert.equal((await call('POST', '/login', null, { email: 'owner@demo.com', password: 'owner123' })).status, 200);
+});
+
+test('owner resets a guest or team password; others cannot; old sessions end', async () => {
+  require('../lib/ratelimit').reset();
+  const o = await login('owner@demo.com', 'owner123');
+  const gTok = await login('guest@demo.com', 'guest123');
+  const gid = (await one(`SELECT id FROM users WHERE email='guest@demo.com'`)).id;
+  // another owner cannot reset this guest
+  await call('POST', '/register', null, { name: 'Other', email: 'other-owner@x.com', password: 'secret1' });
+  const other = await login('other-owner@x.com', 'secret1');
+  assert.equal((await call('POST', `/owner/guests/${gid}/reset-password`, other)).status, 404);
+  assert.equal((await call('POST', `/owner/guests/${gid}/reset-password`, gTok)).status, 403);
+  const r = await call('POST', `/owner/guests/${gid}/reset-password`, o);
+  assert.equal(r.status, 200); assert.equal(r.body.email, 'guest@demo.com');
+  assert.equal((await call('GET', '/me', gTok)).status, 401);
+  assert.ok(await login('guest@demo.com', r.body.tempPassword));
+  await run(`UPDATE users SET password_hash=? WHERE id=?`, require('../db').hashPassword('guest123'), gid);
+  // team member
+  const staff = (await call('GET', '/owner/staff', o)).body.find(s => s.role !== 'Security guard');
+  assert.equal((await call('POST', `/owner/team/${staff.id}/reset-password`, o)).status, 404);   // no login yet
+  assert.equal((await call('POST', `/owner/team/${staff.id}`, o, { email: 'cook-login@x.com', permissions: ['food'] })).status, 200);
+  const t = await call('POST', `/owner/team/${staff.id}/reset-password`, o);
+  assert.equal(t.status, 200);
+  assert.ok(await login(t.body.email, t.body.tempPassword));
+  assert.equal((await call('POST', `/owner/team/${staff.id}/reset-password`, other)).status, 404);
+});
+
+test('change password logs out other devices but keeps this one; sessions expire', async () => {
+  require('../lib/ratelimit').reset();
+  await call('POST', '/register', null, { name: 'Two Phones', email: 'twophones@x.com', password: 'first11' });
+  const a = await login('twophones@x.com', 'first11'), b = await login('twophones@x.com', 'first11');
+  assert.equal((await call('POST', '/change-password', a, { current: 'first11', next: 'second22' })).status, 200);
+  assert.equal((await call('GET', '/me', a)).status, 200);
+  assert.equal((await call('GET', '/me', b)).status, 401);
+  await run(`UPDATE sessions SET created_at='2001-01-01 00:00:00' WHERE token=?`, a);
+  assert.equal((await call('GET', '/me', a)).status, 401);
+  // registration validates the email
+  assert.equal((await call('POST', '/register', null, { name: 'Bad', email: 'not-an-email', password: 'secret1' })).status, 400);
+});
+
+test('input guard: bad dates and huge text are refused', async () => {
+  require('../lib/ratelimit').reset();
+  const g = await login('guest@demo.com', 'guest123');
+  assert.equal((await call('POST', '/guest/notice-to-vacate', g, { planned_exit_date: 'zzzz' })).status, 400);
+  assert.equal((await call('POST', '/guest/notice-to-vacate', g, { planned_exit_date: '2099-02-30' })).status, 400);
+  assert.equal((await call('POST', '/guest/complaints', g, { category: 'Wi-Fi', description: 'x'.repeat(6000) })).status, 400);
+  assert.equal((await call('POST', '/guest/visitors', g, { visitor_name: 'Mum', expected_on: 'tomorrow' })).status, 400);
+  const o = await login('owner@demo.com', 'owner123');
+  assert.equal((await call('POST', '/owner/invoices/generate', o, { month: '2026-13' })).status, 400);
+});

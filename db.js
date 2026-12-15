@@ -362,7 +362,15 @@ CREATE TABLE IF NOT EXISTS feedback (
   comment TEXT,
   created_at TEXT DEFAULT ${NOW},
   UNIQUE (guest_id, month)
-)
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT DEFAULT ${NOW}
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 `;
 
 async function init() {

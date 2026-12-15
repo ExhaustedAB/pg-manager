@@ -182,12 +182,26 @@ ROUTES.owner['/guests'] = async () => {
         <td><button class="btn sm" onclick="guestActions(${g.tenancy_id})">Manage</button></td></tr>`).join('')}
       </tbody></table>` : empty('No guests here.')}</div>`);
 };
+function credsModal(title, name, email, pw, phone) {
+  modal(title, `<p>Share these with <b>${esc(name)}</b>:</p>
+    <div class="creds">Website: <b>${esc(location.origin)}</b><br>Email: <b>${esc(email)}</b><br>Password: <b>${esc(pw)}</b></div>
+    <p class="muted small">They can change it later from Account → Change password.</p>
+    ${phone ? `<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/91${esc(String(phone).replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Your Sparoo login:\n${location.origin}\nEmail: ${email}\nPassword: ${pw}`)}">Send on WhatsApp</a>` : ''}`, { noFooter: true });
+}
+async function resetGuestPassword(tid) {
+  const g = store.guests.find(x => x.tenancy_id === tid);
+  if (!await confirmBox(`Set a new password for ${g.name}? Their old password stops working and they are logged out.`, { ok: 'Reset password' })) return;
+  const r = await api(`/owner/guests/${g.guest_id}/reset-password`, { method: 'POST' });
+  credsModal('New password', g.name, r.email, r.tempPassword, g.phone);
+}
+
 function guestActions(tid) {
   const g = store.guests.find(x => x.tenancy_id === tid);
   const active = g.status === 'active';
   modal(g.name, `<p class="muted">Room ${esc(g.room_no)} · ${esc(g.property_name)}</p>
     <div class="actions-list">
       <button type="button" class="btn" onclick="viewAgreement(${tid})">${icon('file')} View or print agreement</button>
+      <button type="button" class="btn" onclick="resetGuestPassword(${tid})">${icon('refresh')} Reset app password</button>
       ${g.phone ? `<a class="btn" href="tel:${esc(g.phone)}">${icon('phone')} Call</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(g.phone.replace(/\D/g, '').slice(-10))}">${icon('chat')} WhatsApp</a>` : ''}
       ${active ? `<button type="button" class="btn" onclick="chargeForm(${tid})">${icon('plus')} Add a charge</button>
       <button type="button" class="btn" onclick="editStay(${tid})">${icon('edit')} Edit rent, deposit, food</button>

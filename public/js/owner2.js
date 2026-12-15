@@ -185,7 +185,7 @@ async function teamForm(staffId) {
     <label>They can use</label>
     <div class="perm-grid">${Object.entries(MODULE_LABELS).map(([k, l]) => `<label class="check"><input type="checkbox" name="perm_${k}" ${checked.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
     <p class="muted small">They never see Account, Team or Branding settings. Money totals on the dashboard show only with Rent or Reports access.</p>
-    ${m.user_id ? `<button type="button" class="btn sm danger" onclick="removeAccess(${staffId})">Remove login</button>` : ''}`,
+    ${m.user_id ? `<div class="row"><button type="button" class="btn sm" onclick="resetStaffPassword(${staffId})">Reset password</button><button type="button" class="btn sm danger" onclick="removeAccess(${staffId})">Remove login</button></div>` : ''}`,
     { submit: m.user_id ? 'Save access' : 'Create login', onSubmit: async (d) => {
       const permissions = Object.keys(MODULE_LABELS).filter(k => d['perm_' + k]);
       const r = await api(`/owner/team/${staffId}`, { body: { email: d.email, permissions } });
@@ -194,6 +194,12 @@ async function teamForm(staffId) {
         ${m.phone ? `<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/91${esc(m.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(`Your Sparoo login:\n${location.origin}\nEmail: ${d.email}\nPassword: ${r.tempPassword}`)}">Send on WhatsApp</a>` : ''}`), 50);
       else toast('Access updated');
     } });
+}
+async function resetStaffPassword(staffId) {
+  if (!await confirmBox('Set a new password? Their old one stops working and they are logged out.', { ok: 'Reset password' })) return;
+  const { members } = await api('/owner/team'); const m = members.find(x => x.staff_id === staffId);
+  const r = await api(`/owner/team/${staffId}/reset-password`, { method: 'POST' });
+  closeModal(); credsModal('New password', m?.name || 'them', r.email, r.tempPassword, m?.phone);
 }
 async function removeAccess(staffId) { if (await confirmBox('Remove their login? They are logged out immediately.', { ok: 'Remove', danger: true })) { await api(`/owner/team/${staffId}`, { method: 'DELETE' }); closeModal(); toast('Login removed'); render(); } }
 

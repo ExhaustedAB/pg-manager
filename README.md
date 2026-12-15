@@ -74,11 +74,20 @@ Everything works without these. Copy `.env.example` to `.env` (or set the variab
 | Feature | Variables | Notes |
 |---|---|---|
 | Online payments (Razorpay) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Add a webhook in the Razorpay dashboard pointing to `https://YOUR-DOMAIN/api/webhooks/razorpay` for the `payment.captured` event, so payments are confirmed even if the guest closes the page. Use test keys first. |
-| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Any SMTP provider (Gmail app password, Zoho, SES, Brevo…) |
+| Email (recommended on Render) | `BREVO_API_KEY`, `MAIL_FROM`, optional `MAIL_FROM_NAME` | Brevo free plan (300 emails/day), sent over HTTPS — works on hosts that block SMTP ports. `MAIL_FROM` must be a sender verified in Brevo |
+| Email (alternative) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Any SMTP provider (Gmail app password, Zoho, SES…) |
 | SMS | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Sending SMS to Indian numbers requires DLT registration with your provider |
 | WhatsApp | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TEMPLATE` | Meta WhatsApp Cloud API. Business-initiated messages need an approved template with one body variable `{{1}}`; set its name in `WHATSAPP_TEMPLATE` |
 
 Load a `.env` file with: `node --env-file=.env server.js`
+
+### Accounts and security
+
+- **Forgot password:** owners get a one-time reset link by email (valid 30 minutes; needs email set up above). Guests and staff ask their owner, who can reset their password from Guests → Manage or Staff → App login.
+- `APP_URL` (e.g. `https://pg-manager-75xk.onrender.com`) — used to build reset links; set it in production.
+- `SUPPORT_CONTACT` — optional phone/email shown to owners on the forgot-password screen when email is off.
+- `SESSION_DAYS` — how long a login lasts (default 60). Changing or resetting a password logs out other devices.
+- Login, sign-up and reset are rate limited; all API input is size- and date-checked; security headers are set.
 
 ## Structure
 
